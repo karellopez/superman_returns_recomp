@@ -10,8 +10,10 @@
 #include "hang_watchdog.h"
 
 #include <windows.h>
+#ifdef _WIN32
 #include <dbghelp.h>
 #include <tlhelp32.h>
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -81,6 +83,7 @@ BOOL CALLBACK ReadStackCopy(HANDLE process, DWORD64 address, PVOID buffer, DWORD
 }
 
 // Returns the thread's call stack, one indented line per frame.
+#ifdef _WIN32
 std::string WalkThread(HANDLE process, DWORD tid, int max_frames) {
   HANDLE thread = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION,
                              FALSE, tid);
@@ -162,6 +165,10 @@ void DumpAllThreads() {
   SymCleanup(process);
   rex::FlushLogging();
 }
+#else
+// Thread stack dumps use dbghelp/toolhelp: Windows-only for now.
+void DumpAllThreads() { rex::FlushLogging(); }
+#endif
 
 void WatchdogMain() {
   // A stall is dumped when it reaches the limit and again at 5x and 25x of it:

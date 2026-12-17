@@ -31,7 +31,7 @@
 #include "graphics/graphics_options_runtime.h"
 #include "graphics/graphics_settings.h"
 #endif
-#if SR_HAS_TRACE_GPU
+#if SR_HAS_TRACE_GPU || SR_HAS_NATIVE
 #include "native_renderer/sr_graphics_system.h"
 #endif
 
@@ -95,11 +95,16 @@ class SupermanReturnsApp : public rex::ReXApp {
     if(native_api==superman_returns::graphics::NativeApi::kVulkan && !native) {
       rex::FatalError("sr_native_api=vulkan requires sr_renderer=native");return;
     }
-#if !SR_HAS_NATIVE || !SR_HAS_TRACE_GPU
+#if !SR_HAS_NATIVE
     if(native_api==superman_returns::graphics::NativeApi::kVulkan) {
       rex::FatalError("Native Vulkan requires a build with SR_NATIVE=RENDERER and SR_VULKAN_GAME=ON");return;
     }
 #endif
+    [[maybe_unused]] auto gpu_default = [](const char* name, const char* value) {
+      if (rex::cvar::GetFlagSource(name) == rex::cvar::Source::kDefault) {
+        rex::cvar::SetFlagByName(name, value);
+      }
+    };
 #if SR_HAS_TRACE_GPU
     // GPU defaults measured on Intel UHD (open world, paired runs); an explicit
     // command-line or config value always wins.
@@ -108,14 +113,10 @@ class SupermanReturnsApp : public rex::ReXApp {
     //     scenery fail the depth test and render black under RTV (~5% cost).
     //   native_stencil_value_output_d3d12_intel: the ROV-era Intel workaround
     //     is not needed on current drivers; 7.6 -> 10.2 FPS in the street.
-    auto gpu_default = [](const char* name, const char* value) {
-      if (rex::cvar::GetFlagSource(name) == rex::cvar::Source::kDefault) {
-        rex::cvar::SetFlagByName(name, value);
-      }
-    };
     gpu_default("render_target_path_d3d12", "rtv");
     gpu_default("depth_float24_convert_in_pixel_shader", "true");
     gpu_default("native_stencil_value_output_d3d12_intel", "true");
+#endif
 #if SR_HAS_NATIVE
     if(native && rex::cvar::Query<int32_t>("sr_native_fps_limit")==0)
       gpu_default("vsync", "false");
@@ -128,17 +129,21 @@ class SupermanReturnsApp : public rex::ReXApp {
         break;
       }
     }
-#endif
+    // Without the in-process GPU sources (Linux) only the Vulkan back end
+    // exists; the Xenos factories then return nothing.
     if (!config.graphics && native) {
-#if SR_HAS_NATIVE
       config.graphics = superman_returns::native::CreateNativeGraphicsSystem(
           &CreateSrXenosGraphicsSystem, &CreateSrAbGraphicsSystem);
       if (!config.graphics) rex::FatalError("sr_renderer=native: the native renderer could not be created");
-#else
+    }
+#endif
+#if SR_HAS_TRACE_GPU
+#if !SR_HAS_NATIVE
+    if (!config.graphics && native) {
       rex::FatalError("sr_renderer=native: this build has no native renderer (CMake "
                       "SR_NATIVE=RENDERER); select Xenos explicitly (sr_renderer=xenos)");
-#endif
     }
+#endif
     if (!config.graphics) {
       config.graphics = trace ? CreateSrTraceGraphicsSystem() : CreateSrXenosGraphicsSystem();
     }
@@ -146,10 +151,12 @@ class SupermanReturnsApp : public rex::ReXApp {
     if (trace) {
       REXLOG_ERROR("sr_renderer=trace requires the ReXGlue v0.10.0 GPU sources");
     }
+#if !SR_HAS_NATIVE
     if (native) {
       rex::FatalError("sr_renderer=native requires the ReXGlue v0.10.0 GPU sources and CMake "
                       "SR_NATIVE=RENDERER; select Xenos explicitly (sr_renderer=xenos)");
     }
+#endif
     if (rex::cvar::GetFlagByName("sr_post_effects") == "false") {
       REXLOG_WARN("sr_post_effects=false requires the ReXGlue v0.10.0 GPU sources "
                   "(tools/setup_gpu_source.ps1); post effects stay on");

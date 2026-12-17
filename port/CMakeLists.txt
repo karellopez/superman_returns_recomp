@@ -161,7 +161,29 @@ option(SR_NATIVE_EMBED_SHADERS "Embed the DXIL corpus and build the pre-shader l
 # without the optional source checkout and keeps using the Xenos plugin.
 set(SR_REXGPU_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../.tools/rexglue-sdk-source"
     CACHE PATH "ReXGlue v0.10.0 source checkout for the trace graphics system")
-if(WIN32 AND EXISTS "${SR_REXGPU_SOURCE_DIR}/src/graphics/d3d12/command_processor.cpp")
+# Linux: the native renderer is built for its Vulkan back end only
+# (SR_NATIVE=RENDERER + SR_VULKAN_FOUNDATION + SR_VULKAN_GAME). The shared
+# capture front end still names Direct3D 12 types; on Linux they come from
+# Microsoft's DirectX-Headers (MIT) and src/platform/linux_win32 (small
+# Win32 stand-ins). No Direct3D 12 code runs there: the Vulkan packet sink
+# is the only back end, and the D3D12/DXGI entry points fail cleanly
+# (src/platform/linux_win32/d3d12_unavailable.cpp).
+set(SR_NATIVE_LINUX_VULKAN OFF)
+if(NOT WIN32 AND NOT SR_NATIVE STREQUAL "OFF")
+    if(NOT SR_VULKAN_GAME)
+        message(FATAL_ERROR "SR_NATIVE=${SR_NATIVE} on this system needs the Vulkan back end: "
+                            "-DSR_VULKAN_FOUNDATION=ON -DSR_VULKAN_GAME=ON")
+    endif()
+    set(SR_DIRECTX_HEADERS "" CACHE PATH "Microsoft DirectX-Headers checkout (include/directx, include/wsl)")
+    if(NOT EXISTS "${SR_DIRECTX_HEADERS}/include/directx/d3d12.h")
+        message(FATAL_ERROR "Set SR_DIRECTX_HEADERS to a microsoft/DirectX-Headers checkout (v1.6xx)")
+    endif()
+    set(SR_NATIVE_LINUX_VULKAN ON)
+endif()
+
+if((WIN32 AND EXISTS "${SR_REXGPU_SOURCE_DIR}/src/graphics/d3d12/command_processor.cpp")
+   OR SR_NATIVE_LINUX_VULKAN)
+  if(WIN32)
     execute_process(
         COMMAND git -C "${SR_REXGPU_SOURCE_DIR}" rev-parse HEAD
         OUTPUT_VARIABLE SR_REXGPU_REVISION
@@ -226,6 +248,10 @@ if(WIN32 AND EXISTS "${SR_REXGPU_SOURCE_DIR}/src/graphics/d3d12/command_processo
     target_link_libraries(sr_gpu PRIVATE rex::runtime rex::xxhash d3d12 dxgi dxguid)
     target_link_libraries(superman_returns PRIVATE sr_gpu)
     target_compile_definitions(superman_returns PRIVATE SR_HAS_TRACE_GPU=1)
+  else()
+    # No in-process Xenos/D3D12 trace GPU on Linux.
+    target_compile_definitions(superman_returns PRIVATE SR_HAS_TRACE_GPU=0)
+  endif()
 
     if(NOT SR_NATIVE STREQUAL "OFF")
         # An OBJECT library, not a static one: the hook objects only override
@@ -367,13 +393,36 @@ if(WIN32 AND EXISTS "${SR_REXGPU_SOURCE_DIR}/src/graphics/d3d12/command_processo
             target_sources(sr_native PRIVATE ${SR_NATIVE_ROOT}/dlss_off.cpp)
         endif()
         if(SR_VULKAN_GAME)
-            target_sources(sr_native PRIVATE src/graphics/vulkan/platform/native_provider.cpp src/graphics/vulkan/platform/shader_process.cpp)
+            target_sources(sr_native PRIVATE src/graphics/vulkan/platform/native_provider.cpp)
             target_link_libraries(sr_native PRIVATE sr_vulkan_core)
-            target_compile_definitions(sr_native PRIVATE VK_USE_PLATFORM_WIN32_KHR NOMINMAX)
+            if(WIN32)
+                target_sources(sr_native PRIVATE src/graphics/vulkan/platform/shader_process.cpp)
+                target_compile_definitions(sr_native PRIVATE VK_USE_PLATFORM_WIN32_KHR NOMINMAX)
+            else()
+                find_path(SR_XCB_INCLUDE_DIR NAMES xcb/xcb.h REQUIRED)
+                find_library(SR_XCB_LIBRARY NAMES xcb REQUIRED)
+                target_include_directories(sr_native PRIVATE "${SR_XCB_INCLUDE_DIR}")
+                target_compile_definitions(sr_native PRIVATE VK_USE_PLATFORM_XCB_KHR)
+                target_link_libraries(superman_returns PRIVATE "${SR_XCB_LIBRARY}")
+            endif()
             target_compile_definitions(sr_native PRIVATE SR_VULKAN_PROJECT_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
             target_link_libraries(superman_returns PRIVATE sr_vulkan_core)
         endif()
-        target_link_libraries(superman_returns PRIVATE sr_native d3d12 dxgi dbghelp)
+        if(SR_NATIVE_LINUX_VULKAN)
+            set(SR_LINUX_WIN32_INCLUDES
+                "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/linux_win32"
+                "${SR_DIRECTX_HEADERS}/include/wsl/stubs"
+                "${SR_DIRECTX_HEADERS}/include/wsl"
+                "${SR_DIRECTX_HEADERS}/include/directx"
+                "${SR_DIRECTX_HEADERS}/include")
+            target_include_directories(sr_native BEFORE PRIVATE ${SR_LINUX_WIN32_INCLUDES})
+            target_sources(sr_native PRIVATE src/platform/linux_win32/linux_win32.cpp
+                src/platform/linux_win32/d3d12_unavailable.cpp
+                ${SR_NATIVE_ROOT}/sr_graphics_system_off.cpp)
+            target_link_libraries(superman_returns PRIVATE sr_native ${CMAKE_DL_LIBS})
+        else()
+            target_link_libraries(superman_returns PRIVATE sr_native d3d12 dxgi dbghelp)
+        endif()
         target_compile_definitions(superman_returns PRIVATE ${SR_NATIVE_DEFINITIONS})
 
         # Offline shaders packed into one blob (RCDATA 2), as in the kit.
@@ -381,7 +430,7 @@ if(WIN32 AND EXISTS "${SR_REXGPU_SOURCE_DIR}/src/graphics/d3d12/command_processo
         if(NOT SR_NATIVE_EMBED_SHADERS)
             set(SR_NATIVE_SHADER_FILES "")
         endif()
-        if(SR_NATIVE STREQUAL "RENDERER" AND SR_NATIVE_SHADER_FILES)
+        if(WIN32 AND SR_NATIVE STREQUAL "RENDERER" AND SR_NATIVE_SHADER_FILES)
             enable_language(RC)
             find_package(Python3 REQUIRED COMPONENTS Interpreter)
             set(SR_NATIVE_SHADER_PAK "${CMAKE_CURRENT_BINARY_DIR}/superman_returns_shaders.pak")
@@ -419,7 +468,7 @@ if(WIN32 AND EXISTS "${SR_REXGPU_SOURCE_DIR}/src/graphics/d3d12/command_processo
                 message(STATUS "No native pipeline seed found in assets/ or artifacts/cpu_bundle_20261024/; skipping RCDATA 3 embed")
             endif()
         endif()
-        if(SR_NATIVE STREQUAL "RENDERER" AND SR_RESOLVED_PIPELINE_SEED)
+        if(WIN32 AND SR_NATIVE STREQUAL "RENDERER" AND SR_RESOLVED_PIPELINE_SEED)
             if(NOT EXISTS "${SR_RESOLVED_PIPELINE_SEED}")
                 message(FATAL_ERROR "Native pipeline seed missing: ${SR_RESOLVED_PIPELINE_SEED}")
             endif()
@@ -442,7 +491,7 @@ if(WIN32 AND EXISTS "${SR_REXGPU_SOURCE_DIR}/src/graphics/d3d12/command_processo
                 set(SR_RESOLVED_VULKAN_PIPELINE_SEED "${CMAKE_CURRENT_SOURCE_DIR}/assets/vulkan_pipeline_seed.bin")
             endif()
         endif()
-        if(SR_NATIVE STREQUAL "RENDERER" AND SR_VULKAN_GAME AND SR_RESOLVED_VULKAN_PIPELINE_SEED)
+        if(WIN32 AND SR_NATIVE STREQUAL "RENDERER" AND SR_VULKAN_GAME AND SR_RESOLVED_VULKAN_PIPELINE_SEED)
             if(NOT EXISTS "${SR_RESOLVED_VULKAN_PIPELINE_SEED}")
                 message(FATAL_ERROR "Vulkan pipeline seed missing: ${SR_RESOLVED_VULKAN_PIPELINE_SEED}")
             endif()
@@ -462,7 +511,7 @@ if(WIN32 AND EXISTS "${SR_REXGPU_SOURCE_DIR}/src/graphics/d3d12/command_processo
         if(NOT SR_NATIVE_EMBED_SHADERS)
             set(SR_NATIVE_RAW_FILES "")
         endif()
-        if(SR_NATIVE STREQUAL "RENDERER" AND SR_NATIVE_SHADER_FILES AND SR_NATIVE_RAW_FILES)
+        if(WIN32 AND SR_NATIVE STREQUAL "RENDERER" AND SR_NATIVE_SHADER_FILES AND SR_NATIVE_RAW_FILES)
             find_package(Python3 REQUIRED COMPONENTS Interpreter)
             set(SR_NATIVE_PRESHADERS "${CMAKE_CURRENT_BINARY_DIR}/superman_returns_shaders.srsl")
             add_custom_command(

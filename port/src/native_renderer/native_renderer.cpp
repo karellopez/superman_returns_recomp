@@ -3217,7 +3217,7 @@ bool ShaderCorpusAvailable(std::string* where) {
     if (where) *where = "runtime shader translation (shader_tools/, cache in shader_cache/)";
     return true;
   }
-  const std::filesystem::path dir = dir_cvar.empty() ? DefaultShaderDir() : dir_cvar;
+  const std::filesystem::path dir = dir_cvar.empty() ? DefaultShaderDir() : std::filesystem::path(dir_cvar);
   if (where) *where = "sr_native_shader_dir " + dir.string();
   std::error_code ec;
   for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
@@ -5363,7 +5363,7 @@ bool Renderer::PrepareDraw(uint8_t* base, uint32_t dev, uint32_t prim,
   }
   static const uint64_t pass_mask = [] {
     std::string list = REXCVAR_GET(sr_native_pass_mask);
-    if (list.empty()) return ~0ull;
+    if (list.empty()) return ~uint64_t{0};
     uint64_t mask = 0;
     size_t pos = 0;
     while (pos < list.size()) {

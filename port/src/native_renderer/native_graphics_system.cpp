@@ -211,6 +211,7 @@ rex::X_STATUS D3D12NativeGraphicsSystem::SetupPresentation(rex::ui::WindowedAppC
   const bool vulkan=native_api_==graphics::NativeApi::kVulkan;
   if(vulkan) {
 #if SR_VULKAN_GAME
+#ifdef _WIN32
   // Release layout (tools/package_release.ps1): shader_tools/ next to the exe,
   // with its own Python; caches go to shader_cache/vulkan. Development builds
   // fall back to the source tree and python.exe on PATH.
@@ -234,6 +235,26 @@ rex::X_STATUS D3D12NativeGraphicsSystem::SetupPresentation(rex::ui::WindowedAppC
     config.driver_cache=root/"build/vulkan-m3-runtime/driver.cache";
   }
   REXLOG_INFO("native Vulkan: shader tools from {} ({})",packaged?tools.string():std::string("source tree"),python.string());
+#else
+  // Linux layout: shader_tools/vulkan/ next to the executable holds
+  // runtime_vulkan_shader.py, a Linux XenosRecomp (sr_xenosrecomp) and
+  // shader_common.h; dxc from shader_tools/ (or SR_VULKAN_DXC); Python 3 from
+  // SR_VULKAN_PYTHON or /usr/bin/python3. Caches go to shader_cache/vulkan.
+  // The provider refuses to start when one of these files is missing.
+  const auto exe_dir=std::filesystem::read_symlink("/proc/self/exe").parent_path(),tools=exe_dir/"shader_tools";
+  const char* python_env=std::getenv("SR_VULKAN_PYTHON");
+  const char* dxc_env=std::getenv("SR_VULKAN_DXC");
+  const std::filesystem::path python=python_env && *python_env?python_env:"/usr/bin/python3";
+  graphics::vulkan::NativeProviderConfig config;
+  config.vsync=rex::cvar::Query<bool>("vsync");
+  const auto cache=exe_dir/"shader_cache/vulkan";std::error_code cache_error;std::filesystem::create_directories(cache,cache_error);
+  config.shaders={python,tools/"vulkan/runtime_vulkan_shader.py",cache,tools/"vulkan/sr_xenosrecomp",tools/"vulkan/shader_common.h",
+                  dxc_env && *dxc_env?std::filesystem::path(dxc_env):tools/"dxc"};
+  config.driver_cache=cache/"driver.cache";
+  REXLOG_INFO("native Vulkan: shader tools from {} (python {}, emitter {}, dxc {})",tools.string(),python.string(),
+              std::filesystem::is_regular_file(config.shaders.emitter)?"present":"missing",
+              std::filesystem::is_regular_file(config.shaders.dxc)?"present":"missing");
+#endif
   const char* global_resources=std::getenv("SR_VULKAN_GLOBAL_RESOURCES");
   config.global_resources=global_resources && global_resources[0] && global_resources[0]!='0';
   config.shaders.abi=config.global_resources?graphics::shaders::ShaderAbi::kGlobal:graphics::shaders::ShaderAbi::kPortable;

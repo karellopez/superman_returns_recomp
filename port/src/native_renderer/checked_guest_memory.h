@@ -18,6 +18,7 @@ namespace superman_returns::native {
 inline bool CopyGuestBytes(void* destination, const void* source, size_t length) {
   // Called through a volatile pointer so the copy stays a call inside the
   // __try region: clang only unwinds faults raised by calls without /EHa.
+#ifdef _WIN32
   static void* (*volatile const copy)(void*, const void*, size_t) = std::memcpy;
   __try {
     copy(destination, source, length);
@@ -27,6 +28,13 @@ inline bool CopyGuestBytes(void* destination, const void* source, size_t length)
     return false;
   }
   return true;
+#else
+  // No SEH outside Windows: a checked copy by the kernel (process_vm_readv on
+  // the own process), which fails instead of faulting. Slower than a memcpy.
+  SIZE_T copied = 0;
+  return ReadProcessMemory(GetCurrentProcess(), source, destination, length, &copied) &&
+         copied == length;
+#endif
 }
 
 // Reads guest virtual memory for observation code that runs on guest threads

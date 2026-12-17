@@ -172,6 +172,7 @@ Tools FindTools(bool inline_ray_query) {
 
 // Runs a child process hidden at below-normal priority, stdout and stderr
 // going to `log`. Returns false on a launch failure or timeout.
+#ifdef _WIN32
 bool RunProcess(const fs::path& exe, const std::wstring& args, const fs::path& log,
                 DWORD timeout_ms, DWORD* exit_code) {
   SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
@@ -207,6 +208,14 @@ bool RunProcess(const fs::path& exe, const std::wstring& args, const fs::path& l
   if (out != INVALID_HANDLE_VALUE) CloseHandle(out);
   return ok;
 }
+#else
+// The D3D12 runtime shader translation (XenosRecomp + DXC as child processes)
+// is Windows-only; the Vulkan back end has its own shader process.
+bool RunProcess(const fs::path&, const std::wstring&, const fs::path&, DWORD, DWORD* exit_code) {
+  if (exit_code) *exit_code = 0xFFFFFFFF;
+  return false;
+}
+#endif
 
 std::string FirstErrorLine(const fs::path& log) {
   std::ifstream f(log);

@@ -138,15 +138,23 @@ void SetCostumeCape(PPCContext& ctx, uint8_t* base) {
 
 uint32_t ReadAptWord(const uint8_t* base, uint32_t address) {
   if (address < 0x1000 || address > UINT32_MAX - 3) return 0;
+#ifdef _WIN32
   __try {
     return _byteswap_ulong(*reinterpret_cast<const volatile uint32_t*>(base + address));
   } __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ? EXCEPTION_EXECUTE_HANDLER
                                                                 : EXCEPTION_CONTINUE_SEARCH) {
     return 0;
   }
+#else
+  uint32_t value = 0;
+  SIZE_T copied = 0;
+  if (!ReadProcessMemory(GetCurrentProcess(), base + address, &value, 4, &copied) || copied != 4) return 0;
+  return _byteswap_ulong(value);
+#endif
 }
 
 bool ClearAptWord(uint8_t* base, uint32_t address) {
+#ifdef _WIN32
   __try {
     *reinterpret_cast<volatile uint32_t*>(base + address) = 0;
     return true;
@@ -154,6 +162,11 @@ bool ClearAptWord(uint8_t* base, uint32_t address) {
                                                                 : EXCEPTION_CONTINUE_SEARCH) {
     return false;
   }
+#else
+  const uint32_t zero = 0;
+  SIZE_T written = 0;
+  return WriteProcessMemory(GetCurrentProcess(), base + address, &zero, 4, &written) && written == 4;
+#endif
 }
 }
 bool superman_returns::graphics::NativeAptMenuReady(){return ready.load(std::memory_order_acquire);}

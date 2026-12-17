@@ -6,7 +6,9 @@
 #include <windows.h>
 #include <fstream>
 #include <iterator>
+#ifdef _WIN32
 #include <bcrypt.h>
+#endif
 #include <algorithm>
 #include <cwctype>
 #include <mutex>
@@ -79,6 +81,11 @@ std::string ReadText(const std::filesystem::path& path) {
 }
 // Exactly matches the launcher's lower-case directory + trailing slash SHA256 ID.
 std::filesystem::path SharedPath() {
+#ifndef _WIN32
+  // No Windows launcher on other systems: only an explicit settings file.
+  if(const char* explicit_path=std::getenv("SR_LAUNCHER_SETTINGS")) return explicit_path;
+  return {};
+#else
   wchar_t explicit_path[32768]{};
   if(GetEnvironmentVariableW(L"SR_LAUNCHER_SETTINGS",explicit_path,32768)>0) return explicit_path;
   wchar_t executable[32768]{};
@@ -105,6 +112,7 @@ std::filesystem::path SharedPath() {
   for(int i=0;i<6;++i) {id+=hex[digest[i]>>4];id+=hex[digest[i]&15];}
   wchar_t local[32768]{};if(!GetEnvironmentVariableW(L"LOCALAPPDATA",local,32768)) return {};
   return std::filesystem::path(local)/L"SupermanReturns"/L"launcher"/(id+L".ini");
+#endif
 }
 bool Save(const GraphicsValues& values) {
   if(settings_path.empty()) return false;

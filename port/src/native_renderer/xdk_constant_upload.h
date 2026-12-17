@@ -101,10 +101,10 @@ inline bool PlanUpload(uint8_t* base, const PPCContext& ctx, Plan& plan) {
     p += align == 4 ? 4 : align == 0 ? 8 : align == 12 ? 12 : 0;
     p += 4;  // header
     if (run == 0) return false;
-    plan.src_lo = std::min(plan.src_lo, (src + 4) & ~0xFull);
+    plan.src_lo = std::min<uint64_t>(plan.src_lo, (src + 4) & ~0xFull);
     p += run * 64;
     src += run * 64;
-    plan.src_hi = std::max(plan.src_hi, ((src - 64 + 52) & ~0xFull) + 16);
+    plan.src_hi = std::max<uint64_t>(plan.src_hi, ((src - 64 + 52) & ~0xFull) + 16);
     mask = Shl64(mask, run);
   } while (mask != 0);
   plan.dest_hi = ((p - 64 + 52) & ~0xFull) + 16;
