@@ -571,6 +571,8 @@ bool GameRenderer::DumpTargets(VkCommandBuffer command,Error& e) {
   for(auto& t:targets_.All()) {
     if(!t->initialized) continue;
     auto& g=t->description.geometry;
+    // A multisampled target (scene MSAA) cannot be copied to a buffer; its resolves are in the dump.
+    if(t->samples!=VK_SAMPLE_COUNT_1_BIT) {dump_log_.push_back("# skipped multisampled target e"+std::to_string(g.edram_base)+"_f"+std::to_string(g.format)+"_"+std::to_string(g.width)+"x"+std::to_string(g.height)+" samples="+std::to_string(uint32_t(t->samples)));continue;}
     if(!DumpImageNow(command,"end_target_e"+std::to_string(g.edram_base)+"_f"+std::to_string(g.format)+"_"+std::to_string(g.width)+"x"+std::to_string(g.height)+(t->description.depth?"_depth":""),t->image,t->format,{g.width,g.height,1},t->aspects,true,e)) return false;
   }
   e={};return true;

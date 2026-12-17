@@ -346,6 +346,7 @@ SR_TEST(game_pipeline_memo_hits_only_when_every_input_is_identical) {
   expect_miss("stream count",[&](Draw x,Pass,Shader,Shader) {x.streams.pop_back();});
   expect_miss("stream order",[&](Draw x,Pass,Shader,Shader) {std::swap(x.streams[0],x.streams[1]);});
   expect_miss("color count",[&](Draw,Pass p,Shader,Shader) {p.color_count=2;});
+  expect_miss("sample count",[&](Draw,Pass p,Shader,Shader) {p.samples=VK_SAMPLE_COUNT_4_BIT;});
   expect_miss("color format",[&](Draw,Pass p,Shader,Shader) {p.formats[0]=VK_FORMAT_R16G16B16A16_SFLOAT;});
   expect_miss("unused color slot format",[&](Draw,Pass p,Shader,Shader) {p.formats[3]=VK_FORMAT_R32_SFLOAT;});
   expect_miss("depth format",[&](Draw,Pass p,Shader,Shader) {p.depth_format=VK_FORMAT_UNDEFINED;});

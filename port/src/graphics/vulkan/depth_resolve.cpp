@@ -2,6 +2,8 @@
 #include "vulkan_cache_audit.h"
 #include "depth_resolve_shader.h"
 #include "edram_alias_shader.h"
+#include "depth_resolve_ms_shader.h"
+#include "edram_alias_ms_shader.h"
 #include <algorithm>
 namespace superman_returns::graphics::vulkan {
 namespace {
@@ -17,6 +19,8 @@ DepthResolver::~DepthResolver() {
   if(!c_.device) return;c_.f.vkDeviceWaitIdle(c_.device);pending_.Retire(UINT64_MAX);
   if(pipeline_) c_.f.vkDestroyPipeline(c_.device,pipeline_,nullptr);
   if(alias_pipeline_) c_.f.vkDestroyPipeline(c_.device,alias_pipeline_,nullptr);
+  if(pipeline_ms_) c_.f.vkDestroyPipeline(c_.device,pipeline_ms_,nullptr);
+  if(alias_ms_pipeline_) c_.f.vkDestroyPipeline(c_.device,alias_ms_pipeline_,nullptr);
   if(layout_) c_.f.vkDestroyPipelineLayout(c_.device,layout_,nullptr);
   if(descriptors_) c_.f.vkDestroyDescriptorSetLayout(c_.device,descriptors_,nullptr);
 }
@@ -44,7 +48,16 @@ bool DepthResolver::Initialize(Error& e,bool startup) {
   s.codeSize=sizeof(edram_alias_shader);s.pCode=edram_alias_shader;
   if(!Check(c_.f.vkCreateShaderModule(c_.device,&s,nullptr,&module),"EDRAM alias shader",e)) return false;
   p.stage.module=module;result=create(alias_pipeline_);c_.f.vkDestroyShaderModule(c_.device,module,nullptr);
-  return Check(result,"EDRAM alias pipeline",e);
+  if(!Check(result,"EDRAM alias pipeline",e)) return false;
+  // Scene MSAA: the same two helpers reading a multisampled source.
+  s.codeSize=sizeof(depth_resolve_ms_shader);s.pCode=depth_resolve_ms_shader;
+  if(!Check(c_.f.vkCreateShaderModule(c_.device,&s,nullptr,&module),"Depth resolve MSAA shader",e)) return false;
+  p.stage.module=module;result=create(pipeline_ms_);c_.f.vkDestroyShaderModule(c_.device,module,nullptr);
+  if(!Check(result,"Depth resolve MSAA pipeline",e)) return false;
+  s.codeSize=sizeof(edram_alias_ms_shader);s.pCode=edram_alias_ms_shader;
+  if(!Check(c_.f.vkCreateShaderModule(c_.device,&s,nullptr,&module),"EDRAM alias MSAA shader",e)) return false;
+  p.stage.module=module;result=create(alias_ms_pipeline_);c_.f.vkDestroyShaderModule(c_.device,module,nullptr);
+  return Check(result,"EDRAM alias MSAA pipeline",e);
 }
 bool DepthResolver::RecordAlias(VkCommandBuffer command,TargetId destination,const AliasPlan& plan,TargetStore& targets,ResourceStore& resources,ImageState& state,Error& e,AliasOptions options) {
   if(plan.action==AliasAction::kNone) {e={};return true;}
@@ -77,6 +90,15 @@ bool DepthResolver::RecordAlias(VkCommandBuffer command,TargetId destination,con
     }
     e={};return true;
   }
+  // Scene MSAA: a buffer cannot be copied into a multisampled image. Only the composite's black (handled above) is
+  // expected to land on the multisampled 3D surface; anything else clears it (counted, logged once).
+  if(dst->samples!=VK_SAMPLE_COUNT_1_BIT) {
+    if(!targets.msaa_alias_clears++) c_.Log("Scene MSAA: an EDRAM alias copy into a multisampled target cleared it instead");
+    VkImageSubresourceRange range{dst->aspects,0,1,0,1};if(!state.Transition(command,dst->image,range,ImageUsage::TransferDestination(),e)) return false;
+    VkClearColorValue value{};value.float32[3]=options.clear_alpha;c_.f.vkCmdClearColorImage(command,dst->image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,&value,1,&range);
+    if(!state.Transition(command,dst->image,range,ImageUsage::ColorAttachment(),e)) return false;
+    targets.MarkWritten(destination);e={};return true;
+  }
   uint64_t bytes=uint64_t(g.width)*g.height*(destination_kind==2?8:4);
   auto job=std::make_shared<DepthJob>();job->context=&c_;job->source=src;job->destination=dst;job->scratch=resources.ResolveScratch(bytes,e);if(!job->scratch) return false;
   if((g.width+7)/8>c_.properties.limits.maxComputeWorkGroupCount[0] || (g.height+7)/8>c_.properties.limits.maxComputeWorkGroupCount[1]) return Fail(e,"Alias dispatch exceeds device limits");
@@ -91,7 +113,7 @@ bool DepthResolver::RecordAlias(VkCommandBuffer command,TargetId destination,con
   auto sampled=ImageUsage::Sampled();sampled.stages=VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
   if(!state.Transition(command,src->image,{src->aspects,0,1,0,1},sampled,e)) return false;
   uint32_t push[]{uint32_t(source_kind),uint32_t(destination_kind),g.width,g.height};
-  c_.f.vkCmdBindPipeline(command,VK_PIPELINE_BIND_POINT_COMPUTE,alias_pipeline_);c_.f.vkCmdBindDescriptorSets(command,VK_PIPELINE_BIND_POINT_COMPUTE,layout_,0,1,&set,0,nullptr);c_.f.vkCmdPushConstants(command,layout_,VK_SHADER_STAGE_COMPUTE_BIT,0,sizeof(push),push);c_.f.vkCmdDispatch(command,(g.width+7)/8,(g.height+7)/8,1);
+  c_.f.vkCmdBindPipeline(command,VK_PIPELINE_BIND_POINT_COMPUTE,src->samples!=VK_SAMPLE_COUNT_1_BIT?alias_ms_pipeline_:alias_pipeline_);c_.f.vkCmdBindDescriptorSets(command,VK_PIPELINE_BIND_POINT_COMPUTE,layout_,0,1,&set,0,nullptr);c_.f.vkCmdPushConstants(command,layout_,VK_SHADER_STAGE_COMPUTE_BIT,0,sizeof(push),push);c_.f.vkCmdDispatch(command,(g.width+7)/8,(g.height+7)/8,1);
   pending_.Keep(resources.CurrentSerial(),job);
   VkBufferMemoryBarrier barrier{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};barrier.srcAccessMask=VK_ACCESS_SHADER_WRITE_BIT;barrier.dstAccessMask=VK_ACCESS_TRANSFER_READ_BIT;barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;barrier.buffer=job->scratch->handle;barrier.size=VK_WHOLE_SIZE;
   c_.f.vkCmdPipelineBarrier(command,VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,1,&barrier,0,nullptr);
@@ -124,7 +146,7 @@ bool DepthResolver::Record(VkCommandBuffer command,const ResolvePlan& plan,guest
   auto sampled=ImageUsage::Sampled(true);sampled.stages=VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
   if(!state.Transition(command,job->source->image,{job->source->aspects,0,1,0,1},sampled,e)) return false;
   uint32_t push[]{uint32_t(plan.source_offset.x),uint32_t(plan.source_offset.y),plan.extent.width,plan.extent.height};
-  c_.f.vkCmdBindPipeline(command,VK_PIPELINE_BIND_POINT_COMPUTE,pipeline_);c_.f.vkCmdBindDescriptorSets(command,VK_PIPELINE_BIND_POINT_COMPUTE,layout_,0,1,&set,0,nullptr);c_.f.vkCmdPushConstants(command,layout_,VK_SHADER_STAGE_COMPUTE_BIT,0,sizeof(push),push);c_.f.vkCmdDispatch(command,(plan.extent.width+7)/8,(plan.extent.height+7)/8,1);
+  c_.f.vkCmdBindPipeline(command,VK_PIPELINE_BIND_POINT_COMPUTE,job->source->samples!=VK_SAMPLE_COUNT_1_BIT?pipeline_ms_:pipeline_);c_.f.vkCmdBindDescriptorSets(command,VK_PIPELINE_BIND_POINT_COMPUTE,layout_,0,1,&set,0,nullptr);c_.f.vkCmdPushConstants(command,layout_,VK_SHADER_STAGE_COMPUTE_BIT,0,sizeof(push),push);c_.f.vkCmdDispatch(command,(plan.extent.width+7)/8,(plan.extent.height+7)/8,1);
   // Keep every API object alive even if a subsequent transition reports an error.
   pending_.Keep(resources.CurrentSerial(),job);
   VkBufferMemoryBarrier barrier{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};barrier.srcAccessMask=VK_ACCESS_SHADER_WRITE_BIT;barrier.dstAccessMask=VK_ACCESS_TRANSFER_READ_BIT;barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;barrier.buffer=job->scratch->handle;barrier.size=VK_WHOLE_SIZE;

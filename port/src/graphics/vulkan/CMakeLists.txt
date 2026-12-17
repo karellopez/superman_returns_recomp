@@ -35,6 +35,21 @@ add_custom_command(OUTPUT "${helper_dir}/edram_alias_shader.h"
   COMMAND "${CMAKE_COMMAND}" "-DINPUT=${helper_dir}/edram_alias.spv" "-DOUTPUT=${helper_dir}/edram_alias_shader.h" -DNAME=edram_alias_shader -P "${CMAKE_CURRENT_SOURCE_DIR}/shaders/embed_spirv.cmake"
   DEPENDS "${helper_dir}/edram_alias.spv" shaders/embed_spirv.cmake VERBATIM)
 target_sources(sr_vulkan_core PRIVATE "${helper_dir}/edram_alias_shader.h")
+# Scene MSAA: the same two helpers for a multisampled source (depth and stencil from sample 0; colour averaged).
+foreach(helper IN ITEMS depth_resolve edram_alias)
+  if(helper STREQUAL "depth_resolve")
+    set(helper_source shaders/depth_resolve.hlsl)
+  else()
+    set(helper_source shaders/edram_alias_compute.hlsl)
+  endif()
+  add_custom_command(OUTPUT "${helper_dir}/${helper}_ms.spv"
+    COMMAND "${SR_VULKAN_DXC}" -spirv -fspv-target-env=vulkan1.1 -T cs_6_0 -E CSMain -D SR_MSAA_SOURCE=1 -Fo "${helper_dir}/${helper}_ms.spv" "${CMAKE_CURRENT_SOURCE_DIR}/${helper_source}"
+    DEPENDS ${helper_source} ../../native_renderer/shaders/edram_alias.hlsl VERBATIM)
+  add_custom_command(OUTPUT "${helper_dir}/${helper}_ms_shader.h"
+    COMMAND "${CMAKE_COMMAND}" "-DINPUT=${helper_dir}/${helper}_ms.spv" "-DOUTPUT=${helper_dir}/${helper}_ms_shader.h" -DNAME=${helper}_ms_shader -P "${CMAKE_CURRENT_SOURCE_DIR}/shaders/embed_spirv.cmake"
+    DEPENDS "${helper_dir}/${helper}_ms.spv" shaders/embed_spirv.cmake VERBATIM)
+  target_sources(sr_vulkan_core PRIVATE "${helper_dir}/${helper}_ms_shader.h")
+endforeach()
 foreach(stage IN ITEMS vs ps)
   if(stage STREQUAL "vs")
     set(composition_entry VSMain)

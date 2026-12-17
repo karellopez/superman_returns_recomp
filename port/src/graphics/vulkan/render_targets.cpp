@@ -47,8 +47,17 @@ PassPlan PlanAttachments(const guest::DrawPacket& draw,Error& e,VkExtent2D tilin
   if(out.extent.width==UINT32_MAX) {Fail(e,"Attachment plan","Draw has no color or depth target");return {};}
   e={};return out;
 }
+bool IsMsaaSceneColor(const guest::SurfaceDesc& d) {
+  if(!d.id || d.depth || d.scale!=1) return false;
+  const uint32_t format=d.geometry.format;
+  if(format!=3 && format!=7 && format!=12) return false;
+  // At a render scale only the screen-shaped surfaces are scaled (GameRenderer::SurfacePercent).
+  if(d.render_percent && d.render_percent!=100) return true;
+  return d.geometry.width==1280 && (d.geometry.height==720 || d.geometry.height==800);
+}
 bool ValidatePassPlan(const PassPlan& plan,Error& e) {
-  if(plan.samples!=VK_SAMPLE_COUNT_1_BIT || plan.color_count>4) return Fail(e,"Render pass","Unsupported samples or color slot count");
+  const bool samples=plan.samples==VK_SAMPLE_COUNT_1_BIT || plan.samples==VK_SAMPLE_COUNT_2_BIT || plan.samples==VK_SAMPLE_COUNT_4_BIT;
+  if(!samples || plan.color_count>4) return Fail(e,"Render pass","Unsupported samples or color slot count");
   VkExtent2D extent{UINT32_MAX,UINT32_MAX};uint32_t count=0;
   auto include=[&](const guest::SurfaceDesc& d,bool depth) {
     if(!d.id) return true;
@@ -90,10 +99,12 @@ VkFormat GuestDepthFormat(Context& c) {
   }
   return VK_FORMAT_D24_UNORM_S8_UINT;
 }
-TargetId TargetStore::Acquire(const guest::SurfaceDesc& guest_desc,Error& e) {
+TargetId TargetStore::Acquire(const guest::SurfaceDesc& guest_desc,Error& e,VkSampleCountFlagBits samples) {
   auto d=Canonical(guest_desc);auto& g=d.geometry;
   if(!d.id || !g.width || !g.height || g.width>8192 || g.height>8192) {Fail(e,"Render target","Invalid surface description");return 0;}
-  Key key{g.edram_base,d.depth?0x8000u:g.format,g.width,g.height,1u|(d.render_percent<<8)};
+  // The sample count is part of the key: with scene MSAA a depth surface can exist both ways (with the scene and
+  // without it); the colour surfaces are decided by their description (IsMsaaSceneColor).
+  Key key{g.edram_base,d.depth?0x8000u:g.format,g.width,g.height,uint32_t(samples)|(d.render_percent<<8)};
   if(auto found=keys_.find(key);found!=keys_.end()) {guest_targets_[d.id]=found->second;e={};return found->second;}
   auto target=std::make_shared<TargetResource>();target->context=&c_;target->state=&state_;target->description=d;
   if(d.depth && depth_format_==VK_FORMAT_UNDEFINED) depth_format_=GuestDepthFormat(c_);
@@ -106,8 +117,9 @@ TargetId TargetStore::Acquire(const guest::SurfaceDesc& guest_desc,Error& e) {
   VkImageUsageFlags usage=VK_IMAGE_USAGE_SAMPLED_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT|VK_IMAGE_USAGE_TRANSFER_DST_BIT|(d.depth?VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT:VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
   VkImageFormatProperties capabilities{};
   if(!Check(c_.f.vkGetPhysicalDeviceImageFormatProperties(c_.physical,target->format,VK_IMAGE_TYPE_2D,VK_IMAGE_TILING_OPTIMAL,usage,0,&capabilities),"Attachment image support",e)) return 0;
-  if(g.width>capabilities.maxExtent.width || g.height>capabilities.maxExtent.height || !(capabilities.sampleCounts&VK_SAMPLE_COUNT_1_BIT)) {Fail(e,"Attachment image limits","Surface exceeds device image limits");return 0;}
-  VkImageCreateInfo image{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};image.imageType=VK_IMAGE_TYPE_2D;image.format=target->format;image.extent={g.width,g.height,1};image.mipLevels=image.arrayLayers=1;image.samples=VK_SAMPLE_COUNT_1_BIT;image.tiling=VK_IMAGE_TILING_OPTIMAL;image.usage=usage;image.sharingMode=VK_SHARING_MODE_EXCLUSIVE;image.initialLayout=VK_IMAGE_LAYOUT_UNDEFINED;
+  if(g.width>capabilities.maxExtent.width || g.height>capabilities.maxExtent.height || !(capabilities.sampleCounts&samples)) {Fail(e,"Attachment image limits","Surface exceeds device image limits or sample counts");return 0;}
+  target->samples=samples;
+  VkImageCreateInfo image{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};image.imageType=VK_IMAGE_TYPE_2D;image.format=target->format;image.extent={g.width,g.height,1};image.mipLevels=image.arrayLayers=1;image.samples=samples;image.tiling=VK_IMAGE_TILING_OPTIMAL;image.usage=usage;image.sharingMode=VK_SHARING_MODE_EXCLUSIVE;image.initialLayout=VK_IMAGE_LAYOUT_UNDEFINED;
   if(!Check(c_.f.vkCreateImage(c_.device,&image,nullptr,&target->image),"Create attachment image",e)) return 0;
   VkMemoryRequirements requirements{};c_.f.vkGetImageMemoryRequirements(c_.device,target->image,&requirements);
   std::vector<VkMemoryPropertyFlags> types;for(uint32_t i=0;i<c_.memory.memoryTypeCount;++i) types.push_back(c_.memory.memoryTypes[i].propertyFlags);
@@ -127,15 +139,30 @@ std::shared_ptr<const TargetResource> TargetStore::Find(const guest::SurfaceDesc
     auto target=targets_.at(assigned->second);auto& d=target->description;
     if(d.depth==canonical.depth && d.geometry.edram_base==canonical.geometry.edram_base && d.geometry.format==canonical.geometry.format) return target;
   }
-  auto& g=canonical.geometry;Key key{g.edram_base,canonical.depth?0x8000u:g.format,g.width,g.height,1u|(canonical.render_percent<<8)};
+  return FindKey(surface);
+}
+std::shared_ptr<const TargetResource> TargetStore::FindSamples(const guest::SurfaceDesc& surface,VkSampleCountFlagBits samples) const {
+  auto canonical=Canonical(surface);auto& g=canonical.geometry;
+  Key key{g.edram_base,canonical.depth?0x8000u:g.format,g.width,g.height,uint32_t(samples)|(canonical.render_percent<<8)};
   if(auto found=keys_.find(key);found!=keys_.end()) return targets_.at(found->second);
   return {};
 }
 std::shared_ptr<const TargetResource> TargetStore::FindKey(const guest::SurfaceDesc& surface) const {
-  auto canonical=Canonical(surface);auto& g=canonical.geometry;
-  Key key{g.edram_base,canonical.depth?0x8000u:g.format,g.width,g.height,1u|(canonical.render_percent<<8)};
-  if(auto found=keys_.find(key);found!=keys_.end()) return targets_.at(found->second);
-  return {};
+  // With scene MSAA a description can have a single-sample and a multisampled target: the one written last.
+  auto one=FindSamples(surface,VK_SAMPLE_COUNT_1_BIT);
+  if(msaa_==VK_SAMPLE_COUNT_1_BIT) return one;
+  auto many=FindSamples(surface,msaa_);
+  return many && (!one || many->last_write>=one->last_write)?many:one;
+}
+VkSampleCountFlagBits TargetStore::PassSamples(const PassPlan& plan) const {
+  if(msaa_==VK_SAMPLE_COUNT_1_BIT) return VK_SAMPLE_COUNT_1_BIT;
+  // A pass with colour: multisampled when it draws the 3D scene's colour surface; its depth follows.
+  for(auto& color:plan.colors) if(color.id) return IsMsaaSceneColor(color)?msaa_:VK_SAMPLE_COUNT_1_BIT;
+  if(!plan.depth.id) return VK_SAMPLE_COUNT_1_BIT;
+  if(plan.depth_samples) return VkSampleCountFlagBits(plan.depth_samples);
+  // A depth-only pass: the depth target of this description that was drawn last (with the scene or without it).
+  auto many=FindSamples(plan.depth,msaa_),one=FindSamples(plan.depth,VK_SAMPLE_COUNT_1_BIT);
+  return many && (!one || many->last_write>=one->last_write)?msaa_:VK_SAMPLE_COUNT_1_BIT;
 }
 std::shared_ptr<TargetResource> TargetStore::Get(TargetId id,Error& e) {
   auto found=targets_.find(id);if(found==targets_.end()) {Fail(e,"Target lookup","Unknown render target");return {};}
@@ -152,9 +179,10 @@ bool TargetStore::Initialize(const std::shared_ptr<TargetResource>& target,Error
 std::shared_ptr<TargetPass> TargetStore::PreparePass(const PassPlan& plan,Error& e,const TargetPass* open) {
   if(!command_ || !serial_ || serial_<=completed_) {Fail(e,"Render pass","Missing active recording submission");return {};}
   if(!ValidatePassPlan(plan,e)) return {};
+  const VkSampleCountFlagBits samples=PassSamples(plan);
   std::array<TargetId,5> key{};
-  for(uint32_t i=0;i<4;++i) if(plan.colors[i].id) {key[i]=Acquire(plan.colors[i],e);if(!key[i]) return {};}
-  if(plan.depth.id) {key[4]=Acquire(plan.depth,e);if(!key[4]) return {};}
+  for(uint32_t i=0;i<4;++i) if(plan.colors[i].id) {key[i]=Acquire(plan.colors[i],e,samples);if(!key[i]) return {};}
+  if(plan.depth.id) {key[4]=Acquire(plan.depth,e,samples);if(!key[4]) return {};}
   for(uint32_t i=0;i<5;++i) for(uint32_t j=i+1;j<5;++j) if(key[i] && key[i]==key[j]) {Fail(e,"Render pass","Same target bound to multiple attachments");return {};}
   if(open) if(auto found=passes_.find(key);found!=passes_.end() && found->second.get()==open) {pending_.Hold(serial_,found->second);e={};return found->second;}
   std::vector<std::shared_ptr<TargetResource>> references;
@@ -163,13 +191,13 @@ std::shared_ptr<TargetPass> TargetStore::PreparePass(const PassPlan& plan,Error&
     references.push_back(target);
   }
   if(auto found=passes_.find(key);found!=passes_.end()) {pending_.Hold(serial_,found->second);e={};return found->second;}
-  auto pass=std::make_shared<TargetPass>();pass->context=&c_;pass->extent=plan.extent;pass->color_count=plan.color_count;pass->targets=references;
+  auto pass=std::make_shared<TargetPass>();pass->context=&c_;pass->extent=plan.extent;pass->color_count=plan.color_count;pass->samples=samples;pass->targets=references;
   std::vector<VkAttachmentDescription> attachments;std::vector<VkImageView> views;
   std::array<VkAttachmentReference,4> colors{};for(auto& color:colors) color={VK_ATTACHMENT_UNUSED,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
   VkAttachmentReference depth{VK_ATTACHMENT_UNUSED,VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
   for(uint32_t slot=0;slot<5;++slot) if(key[slot]) {
     auto target=Get(key[slot],e);bool is_depth=slot==4;
-    VkAttachmentDescription attachment{};attachment.format=target->format;attachment.samples=VK_SAMPLE_COUNT_1_BIT;
+    VkAttachmentDescription attachment{};attachment.format=target->format;attachment.samples=samples;
     attachment.loadOp=VK_ATTACHMENT_LOAD_OP_LOAD;attachment.storeOp=VK_ATTACHMENT_STORE_OP_STORE;
     attachment.stencilLoadOp=is_depth?VK_ATTACHMENT_LOAD_OP_LOAD:VK_ATTACHMENT_LOAD_OP_DONT_CARE;attachment.stencilStoreOp=is_depth?VK_ATTACHMENT_STORE_OP_STORE:VK_ATTACHMENT_STORE_OP_DONT_CARE;
     attachment.initialLayout=attachment.finalLayout=is_depth?VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL:VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
@@ -243,6 +271,8 @@ bool TargetStore::Clear(const guest::ClearPacket& guest_clear,Error& e,uint32_t 
   for(auto& [surface,aspects]:selected) {
     guest::DrawPacket draw;if(surface.depth) draw.depth=surface;else draw.colors[0]=surface;
     auto plan=PlanAttachments(draw,e);if(!e.message.empty()) return false;
+    // Scene MSAA: a depth cleared together with the 3D scene's colour surface is the scene's (multisampled) depth.
+    if(surface.depth && clear.colors[0].id) plan.depth_samples=uint32_t(IsMsaaSceneColor(Canonical(clear.colors[0]))?msaa_:VK_SAMPLE_COUNT_1_BIT);
     auto pass=PreparePass(plan,e);if(!pass) return false;
     std::vector<VkClearRect> rects;
     auto rect=[&](guest::Rect r) {

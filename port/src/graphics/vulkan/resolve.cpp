@@ -70,13 +70,14 @@ ResolvePlan PlanResolve(const guest::ResolvePacket& packet,const TargetStore& ta
   if(source && source->description.render_percent!=percent) source=targets.FindKey(wanted);
   if(!source) {e={"Guest resolve source",VK_ERROR_INITIALIZATION_FAILED,"Captured source has no rendered target"};return {};}
   if(source->description.render_percent!=percent) {e={"Guest resolve source",VK_ERROR_INITIALIZATION_FAILED,"Resolve source is not at the render scale"};return {};}
-  if(!percent) {auto plan=PlanResolveRegion(packet,source->description,source->format,VK_SAMPLE_COUNT_1_BIT,e);plan.source=source->id;return plan;}
+  // Scene MSAA: a copy of a multisampled colour surface is a resolve (the samples averaged, as Xenos resolves do).
+  if(!percent) {auto plan=PlanResolveRegion(packet,source->description,source->format,source->samples,e);plan.source=source->id;return plan;}
   // Render scale: plan the copy in guest pixels (the source at its guest size), then scale the copied area and the
   // destination texture with the source. The game reads such a texture with coordinates from 0 to 1; texel offsets
   // stay in guest texels (TEX_SCALE, game_renderer.cpp).
   auto guest_source=source->description;guest_source.render_percent=0;
   guest_source.geometry.width=packet.source_surface.geometry.width;guest_source.geometry.height=packet.source_surface.geometry.height;
-  auto plan=PlanResolveRegion(packet,guest_source,source->format,VK_SAMPLE_COUNT_1_BIT,e);plan.source=source->id;
+  auto plan=PlanResolveRegion(packet,guest_source,source->format,source->samples,e);plan.source=source->id;
   if(!e.message.empty() || plan.empty || !plan.destination) return plan;
   if(plan.dimension!=1 || plan.volume || plan.destination_layers!=1 || plan.destination_mip) {
     e={"Guest resolve plan",VK_ERROR_INITIALIZATION_FAILED,"Render scale: resolve into a mip, layer or volume"};return {};

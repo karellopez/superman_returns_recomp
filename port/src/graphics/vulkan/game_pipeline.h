@@ -39,7 +39,7 @@ private:
     Shader vs,ps;  // kept alive so the addresses compared stay unique
     guest::Primitive primitive=guest::Primitive::kTriangles;bool indexed=false,restart=false,inline_vertices=false;
     uint32_t r200=0,r201=0,r205=0,r104=0,r10d=0,inline_stride=0;int32_t depth_bias=0;uint32_t slope_bits=0;
-    uint32_t color_count=0;std::array<VkFormat,4> formats{};VkFormat depth_format=VK_FORMAT_UNDEFINED;
+    uint32_t color_count=0;VkSampleCountFlagBits samples=VK_SAMPLE_COUNT_1_BIT;std::array<VkFormat,4> formats{};VkFormat depth_format=VK_FORMAT_UNDEFINED;
     std::vector<guest::VertexAttribute> attributes;std::vector<std::pair<uint32_t,uint32_t>> streams;  // (stream, stride)
   };
   Inputs in_;std::shared_ptr<GamePipeline> pipeline_;
@@ -56,6 +56,8 @@ public:
   std::shared_ptr<GamePipeline> Acquire(const guest::DrawPacket&,const TargetPass&,
     const std::shared_ptr<const shaders::CompiledShader>&,const std::shared_ptr<const shaders::CompiledShader>&,uint64_t submission,Error&);
   VkPipelineLayout Layout() const {return layout_;}
+  // Scene MSAA: the sample count whose multisampled pipelines PrewarmObserved creates.
+  void SetPrewarmSamples(VkSampleCountFlagBits samples) {prewarm_samples_=samples;}
   // Call on the recording thread, serialized with Acquire on the same store.
   bool CheckpointCache(Error&);
   bool ImportDescriptionSeed(std::span<const uint8_t>,Error&);
@@ -82,6 +84,7 @@ private:
   std::vector<GamePipelineKey> observed_;
   bool descriptions_writable_=true;
   bool cache_dirty_=false;
+  VkSampleCountFlagBits prewarm_samples_=VK_SAMPLE_COUNT_1_BIT;
   GamePipelineMemo memo_;Stats stats_;
 };
 }

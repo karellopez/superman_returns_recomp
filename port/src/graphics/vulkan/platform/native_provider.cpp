@@ -190,6 +190,18 @@ struct Host {
       REXLOG_INFO("native Vulkan: render scale {} %, upscaler {}, FSR 1 sharpness {} %",RenderScalePercent(),
                   CurrentUpscaler()==Upscaler::kBilinear?"bilinear":"AMD FSR 1",FsrSharpness());
     }
+    // Scene MSAA (sr_native_scene_msaa: 1 = off, 2 or 4 samples; read at start): the 3D scene's colour and depth are
+    // multisampled and resolved where the game copies them; the HUD, menus and post effects stay single-sample.
+    {
+      const int32_t requested=rex::cvar::Query<int32_t>("sr_native_scene_msaa");
+      uint32_t samples=requested>=4?4u:requested>=2?2u:1u;
+      const auto& limits=context.properties.limits;
+      if(samples>1 && !(limits.framebufferColorSampleCounts&limits.framebufferDepthSampleCounts&samples)) {
+        REXLOG_WARN("native Vulkan: MSAA {}x is not offered by this GPU; MSAA off",samples);samples=1;
+      }
+      game->Renderer().SetSceneMsaa(samples);
+      REXLOG_INFO("native Vulkan: MSAA {} for the 3D scene",samples>1?std::to_string(samples)+"x":std::string("off"));
+    }
     REXLOG_INFO("native Vulkan: FXAA {}, anisotropic filtering {} (device anisotropy {})",fxaa?"on":"off",anisotropy,
                 context.enabled_features.samplerAnisotropy?"enabled":"unavailable");
     REXLOG_INFO("native Vulkan: pipeline cache={} descriptions={} prewarm={}",cache_enabled,

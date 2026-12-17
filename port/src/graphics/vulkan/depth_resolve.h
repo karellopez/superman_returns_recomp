@@ -11,6 +11,6 @@ public:
   bool RecordAlias(VkCommandBuffer,TargetId,const AliasPlan&,TargetStore&,ResourceStore&,ImageState&,Error&,AliasOptions={});
   void Retire(uint64_t serial) {pending_.Retire(serial);}
 private:
-  Context& c_;VkDescriptorSetLayout descriptors_=VK_NULL_HANDLE;VkPipelineLayout layout_=VK_NULL_HANDLE;VkPipeline pipeline_=VK_NULL_HANDLE,alias_pipeline_=VK_NULL_HANDLE;SubmissionResources pending_;
+  Context& c_;VkDescriptorSetLayout descriptors_=VK_NULL_HANDLE;VkPipelineLayout layout_=VK_NULL_HANDLE;VkPipeline pipeline_=VK_NULL_HANDLE,alias_pipeline_=VK_NULL_HANDLE,pipeline_ms_=VK_NULL_HANDLE,alias_ms_pipeline_=VK_NULL_HANDLE;SubmissionResources pending_;
 };
 }

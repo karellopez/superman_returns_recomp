@@ -82,6 +82,9 @@ public:
   // Render scale (upscale.h): makes the pass that brings the scene filter's output to the output size. Without it
   // (or with the global descriptor ABI) every frame is drawn at 100 %.
   bool EnableUpscale(Error&);
+  // Scene MSAA (sr_native_scene_msaa): 1 = off, 2 or 4 samples for the 3D scene's colour and depth. Before the
+  // first frame and before PrewarmObserved.
+  void SetSceneMsaa(uint32_t samples) {targets_.SetSceneMsaa(samples);pipelines_.SetPrewarmSamples(targets_.SceneMsaa());}
   std::function<uint32_t()> costume_generation;
   std::function<bool(uint64_t)> hide_costume_cape;
   void BeginDump() {dumping_=true;dump_log_.clear();dump_images_.clear();dump_packet_=0;}

@@ -37,6 +37,12 @@ REXCVAR_DEFINE_STRING(sr_native_upscaler, "fsr1", "Superman Returns Native",
 REXCVAR_DEFINE_INT32(sr_native_fsr_sharpness, 80, "Superman Returns Native",
                      "Vulkan: AMD FSR 1 sharpening (RCAS) in percent, 0 = off, 100 = AMD's maximum")
     .range(0, 100);
+// Vulkan: multisampling of the 3D scene (the D3D12 renderer's sr_native_msaa_samples follows the surfaces the game
+// itself multisamples, which in this game is only the shadow map).
+REXCVAR_DEFINE_INT32(sr_native_scene_msaa, 1, "Superman Returns Native",
+                     "Vulkan: MSAA for the 3D scene, 1 = off, 2 or 4 samples (the HUD and the post effects stay "
+                     "single-sample); applies at start")
+    .range(1, 4);
 
 REXCVAR_DEFINE_BOOL(sr_native_capture, false, "Superman Returns Native",
                     "Record what the confirmed D3D hooks see (calls, sample arguments, device "

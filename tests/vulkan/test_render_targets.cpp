@@ -30,8 +30,17 @@ SR_TEST(pass_plan_rejects_inconsistent_framebuffer_and_samples) {
   Error e;auto p=PlanAttachments(d,e);SR_CHECK(ValidatePassPlan(p,e));
   p.extent.width=32;SR_CHECK(!ValidatePassPlan(p,e));
   p=PlanAttachments(d,e);p.color_count=0;SR_CHECK(!ValidatePassPlan(p,e));
-  p=PlanAttachments(d,e);p.samples=VK_SAMPLE_COUNT_4_BIT;SR_CHECK(!ValidatePassPlan(p,e));
+  // Scene MSAA passes have 2 or 4 samples; other counts are refused.
+  p=PlanAttachments(d,e);p.samples=VK_SAMPLE_COUNT_4_BIT;SR_CHECK(ValidatePassPlan(p,e));
+  p=PlanAttachments(d,e);p.samples=VK_SAMPLE_COUNT_8_BIT;SR_CHECK(!ValidatePassPlan(p,e));
   p={};p.extent={64,64};SR_CHECK(!ValidatePassPlan(p,e));
+}
+SR_TEST(scene_msaa_picks_the_3d_colour_surface) {
+  guest::SurfaceDesc scene{1,false,{1280,800,0,12,0,800}};auto composite=scene,depth=scene;
+  composite.geometry.format=0;depth.depth=true;
+  guest::SurfaceDesc shadow{2,false,{640,640,0,4,2,1280}};
+  SR_CHECK(IsMsaaSceneColor(scene));SR_CHECK(!IsMsaaSceneColor(composite));SR_CHECK(!IsMsaaSceneColor(depth));SR_CHECK(!IsMsaaSceneColor(shadow));
+  SR_CHECK(IsMsaaSceneColor(ScaledSurface(scene,75)));SR_CHECK(!IsMsaaSceneColor(ScaledSurface(composite,75)));
 }
 SR_TEST(target_submission_rejects_completed_serial) {
   Context c;ImageState states(c.f);TargetStore store(c,states);Error e;

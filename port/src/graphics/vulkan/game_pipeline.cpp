@@ -126,7 +126,9 @@ bool PlanGamePipeline(const guest::DrawPacket& draw,const TargetPass& pass,const
     if(std::none_of(out.bindings.begin(),out.bindings.end(),[&](auto& b){return b.binding==attribute.binding;})) out.bindings.push_back({attribute.binding,stride,VK_VERTEX_INPUT_RATE_VERTEX});
     out.attributes.push_back(attribute);
   }
-  out.key={1,uint64_t(out.topology),out.restart,blend,mode,depth,stencil&0xffff00,mask,pass.color_count,uint64_t(pass.depth_format),uint32_t(draw.depth_bias),std::bit_cast<uint32_t>(draw.slope_bias)};
+  // Scene MSAA: a multisampled pass adds log2(samples) above the colour count (single-sample keys are unchanged).
+  const uint64_t samples_log2=pass.samples==VK_SAMPLE_COUNT_4_BIT?2:pass.samples==VK_SAMPLE_COUNT_2_BIT?1:0;
+  out.key={1,uint64_t(out.topology),out.restart,blend,mode,depth,stencil&0xffff00,mask,pass.color_count|(samples_log2<<4),uint64_t(pass.depth_format),uint32_t(draw.depth_bias),std::bit_cast<uint32_t>(draw.slope_bias)};
   for(auto f:pass.formats) out.key.push_back(uint64_t(f));
   for(auto& b:out.bindings) {out.key.push_back(b.binding);out.key.push_back(b.stride);}
   out.key.push_back(UINT64_MAX);
@@ -134,7 +136,7 @@ bool PlanGamePipeline(const guest::DrawPacket& draw,const TargetPass& pass,const
   result=std::move(out);e={};return true;
 }
 bool DecodeGamePipelineSeed(const GamePipelineKey& key,GamePipelinePlan& out,TargetPass& pass,Error& e) {
-  if(key.size()<19 || key.size()>2048 || key[0]!=1 || key[2]>1 || key[8]>4)
+  if(key.size()<19 || key.size()>2048 || key[0]!=1 || key[2]>1 || (key[8]&15)>4 || (key[8]>>4)>2)
     return Fail(e,"Invalid normalized Vulkan seed key");
   for(size_t i=1;i<16;++i)if(key[i]>UINT32_MAX)return Fail(e,"Oversized normalized Vulkan state");
   guest::DrawPacket draw;
@@ -151,7 +153,7 @@ bool DecodeGamePipelineSeed(const GamePipelineKey& key,GamePipelinePlan& out,Tar
   draw.registers[0x200]=uint32_t(key[5]);draw.registers[0x10d]=uint32_t(key[6]);draw.registers[0x104]=uint32_t(key[7]);
   draw.depth_bias=std::bit_cast<int32_t>(uint32_t(key[10]));draw.slope_bias=std::bit_cast<float>(uint32_t(key[11]));
   if(!std::isfinite(draw.slope_bias))return Fail(e,"Nonfinite normalized Vulkan depth bias");
-  pass.owns_handles=false;pass.color_count=uint32_t(key[8]);pass.depth_format=VkFormat(key[9]);pass.extent={1,1};
+  pass.owns_handles=false;pass.color_count=uint32_t(key[8]&15);pass.samples=VkSampleCountFlagBits(1u<<(key[8]>>4));pass.depth_format=VkFormat(key[9]);pass.extent={1,1};
   for(size_t i=0;i<4;++i)pass.formats[i]=VkFormat(key[12+i]);
   shaders::CompiledShader empty;
   if(!PlanGamePipeline(draw,pass,empty,out,e) || uint64_t(out.topology)!=key[1] || uint64_t(out.restart)!=key[2])
@@ -183,7 +185,7 @@ bool GamePipelineMemo::Matches(const guest::DrawPacket& d,const TargetPass& pass
   if(l.vs!=vs || l.ps!=ps || l.primitive!=d.primitive || l.indexed!=d.indexed || l.restart!=d.primitive_restart || l.inline_vertices!=d.inline_vertices || l.inline_stride!=d.inline_stride ||
      l.r200!=d.registers[0x200] || l.r201!=d.registers[0x201] || l.r205!=d.registers[0x205] || l.r104!=d.registers[0x104] || l.r10d!=d.registers[0x10d] ||
      l.depth_bias!=d.depth_bias || l.slope_bits!=std::bit_cast<uint32_t>(d.slope_bias) ||
-     l.color_count!=pass.color_count || l.formats!=pass.formats || l.depth_format!=pass.depth_format ||
+     l.color_count!=pass.color_count || l.samples!=pass.samples || l.formats!=pass.formats || l.depth_format!=pass.depth_format ||
      l.attributes.size()!=d.attributes.size() || l.streams.size()!=d.streams.size()) return false;
   static_assert(sizeof(guest::VertexAttribute)==5*sizeof(uint32_t),"VertexAttribute is compared byte-wise");
   if(!d.attributes.empty() && std::memcmp(l.attributes.data(),d.attributes.data(),d.attributes.size()*sizeof(guest::VertexAttribute))) return false;
@@ -194,7 +196,7 @@ void GamePipelineMemo::Store(const guest::DrawPacket& d,const TargetPass& pass,c
   auto& l=in_;l.vs=vs;l.ps=ps;l.primitive=d.primitive;l.indexed=d.indexed;l.restart=d.primitive_restart;l.inline_vertices=d.inline_vertices;l.inline_stride=d.inline_stride;
   l.r200=d.registers[0x200];l.r201=d.registers[0x201];l.r205=d.registers[0x205];l.r104=d.registers[0x104];l.r10d=d.registers[0x10d];
   l.depth_bias=d.depth_bias;l.slope_bits=std::bit_cast<uint32_t>(d.slope_bias);
-  l.color_count=pass.color_count;l.formats=pass.formats;l.depth_format=pass.depth_format;
+  l.color_count=pass.color_count;l.samples=pass.samples;l.formats=pass.formats;l.depth_format=pass.depth_format;
   l.attributes.assign(d.attributes.begin(),d.attributes.end());
   l.streams.clear();for(auto& s:d.streams) l.streams.emplace_back(s.stream,s.stride);
   pipeline_=std::move(pipeline);
@@ -315,7 +317,7 @@ bool GamePipelineStore::CompatiblePass(TargetPass& pass,Error& e) {
   for(auto& ref:colors)ref={VK_ATTACHMENT_UNUSED,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
   VkAttachmentReference depth{VK_ATTACHMENT_UNUSED,VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
   auto add=[&](VkFormat format,bool is_depth,uint32_t slot) {
-    VkAttachmentDescription attachment{};attachment.format=format;attachment.samples=VK_SAMPLE_COUNT_1_BIT;
+    VkAttachmentDescription attachment{};attachment.format=format;attachment.samples=pass.samples;
     attachment.loadOp=VK_ATTACHMENT_LOAD_OP_LOAD;attachment.storeOp=VK_ATTACHMENT_STORE_OP_STORE;
     attachment.stencilLoadOp=is_depth?VK_ATTACHMENT_LOAD_OP_LOAD:VK_ATTACHMENT_LOAD_OP_DONT_CARE;
     attachment.stencilStoreOp=is_depth?VK_ATTACHMENT_STORE_OP_STORE:VK_ATTACHMENT_STORE_OP_DONT_CARE;
@@ -340,6 +342,8 @@ bool GamePipelineStore::PrewarmObserved(shaders::VulkanShaderService& service,Er
     if(pipelines_.contains(key))continue;
     GamePipelinePlan plan;TargetPass pass;Error failure;
     bool valid=DecodeGamePipelineSeed(key,plan,pass,failure);
+    // Scene MSAA: only the multisampled pipelines of the sample count in use (the others wait for a draw).
+    if(valid && pass.samples!=VK_SAMPLE_COUNT_1_BIT && pass.samples!=prewarm_samples_) {++deferred;++stats_.prewarm_deferred;continue;}
     auto vs=valid?service.FindReadyByDigest(key[key.size()-2],shaders::ShaderStage::kVertex):nullptr;
     auto ps=valid && key.back()?service.FindReadyByDigest(key.back(),shaders::ShaderStage::kPixel):nullptr;
     // A release can start without any locally generated SPIR-V. The
@@ -424,7 +428,7 @@ std::shared_ptr<GamePipeline> GamePipelineStore::CreatePipeline(const GamePipeli
   VkPipelineVertexInputStateCreateInfo vertex{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};vertex.vertexBindingDescriptionCount=uint32_t(plan.bindings.size());vertex.pVertexBindingDescriptions=plan.bindings.data();vertex.vertexAttributeDescriptionCount=uint32_t(plan.attributes.size());vertex.pVertexAttributeDescriptions=plan.attributes.data();
   VkPipelineInputAssemblyStateCreateInfo assembly{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};assembly.topology=plan.topology;assembly.primitiveRestartEnable=plan.restart;
   VkPipelineViewportStateCreateInfo viewport{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};viewport.viewportCount=viewport.scissorCount=1;
-  VkPipelineMultisampleStateCreateInfo samples{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};samples.rasterizationSamples=VK_SAMPLE_COUNT_1_BIT;
+  VkPipelineMultisampleStateCreateInfo samples{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};samples.rasterizationSamples=pass.samples;
   VkPipelineColorBlendStateCreateInfo blend{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};blend.attachmentCount=pass.color_count;blend.pAttachments=plan.colors.data();
   VkDynamicState dynamic[]{VK_DYNAMIC_STATE_VIEWPORT,VK_DYNAMIC_STATE_SCISSOR,VK_DYNAMIC_STATE_BLEND_CONSTANTS,VK_DYNAMIC_STATE_STENCIL_REFERENCE};VkPipelineDynamicStateCreateInfo dyn{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};dyn.dynamicStateCount=4;dyn.pDynamicStates=dynamic;
   VkGraphicsPipelineCreateInfo info{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};info.stageCount=stage_count;info.pStages=stages;info.pVertexInputState=&vertex;info.pInputAssemblyState=&assembly;info.pViewportState=&viewport;info.pRasterizationState=&plan.raster;info.pMultisampleState=&samples;info.pDepthStencilState=&plan.depth;info.pColorBlendState=&blend;info.pDynamicState=&dyn;info.layout=layout_;info.renderPass=pass.render_pass;
