@@ -8,7 +8,7 @@ is no launcher.
 1. During play press **START** (the game's pause menu).
 2. Go down to **GRAPHICS OPTIONS** (between AUDIO OPTIONS and QUIT GAME) and press **A**.
 3. **Up / down** (D-pad or left stick) chooses a line, **left / right** changes its value. The last line, **PAGE**,
-   turns to the next page: there are three pages (13 lines: 5, 5 and 3).
+   turns to the next page: there are three pages (14 lines: 5, 5 and 4).
 4. **B** goes back to the pause menu, **START** back to the game.
 
 This is the game's own menu screen (the original project adds it to the game's pause menu), so the game handles the
@@ -35,17 +35,24 @@ game files, and the entry is then missing.
 | TEXTURE FILTER * | trilinear, 2x, 4x, 8x, 16x anisotropic | after a restart |
 | SHADOW QUALITY * | low (the game's own 640x640 shadow maps), medium (1280x1280), high (2560x2560) | after a restart |
 | FPS COUNTER | off, on (a small counter at the top left) | at once |
-| RENDER SCALE, MSAA, AMD FSR 1 | "coming soon" | not available yet: the lines cannot be changed |
+| RENDER SCALE | 50 %, 67 %, 75 %, 85 %, 100 %, 125 %, 150 %, 200 % of the output size for the 3D picture (below 100 % faster and upscaled, above 100 % supersampling); the HUD stays sharp | at once |
+| UPSCALER | AMD FSR 1, bilinear: how a render scale below 100 % is brought to the screen | at once |
+| FSR 1 SHARPNESS | off, 20 % to 100 % (AMD FSR 1's sharpening after the upscale) | at once |
+| MSAA | "coming soon" | not available yet: the line cannot be changed |
 
 Lines marked with `*` apply at the next start; the note under the list says so. Changes are saved at once. The
-"coming soon" lines are greyed out.
+"coming soon" line is greyed out.
 
 Notes:
 
 - **Resolution** sets the size of the window (in windowed mode) and of the picture handed to the screen. In
-  fullscreen the window always covers the whole screen. The game itself draws at 1280 pixels wide (render scale is
-  not available yet), so on the Deck's own screen 1280x800 is the natural choice; a larger size is for a TV or
-  monitor and costs a little GPU time for the extra scaling.
+  fullscreen the window always covers the whole screen. The game itself draws its picture 1280 pixels wide (its HUD
+  and menus are laid out for that size), so on the Deck's own screen 1280x800 is the natural choice; a larger size is
+  for a TV or monitor and costs a little GPU time for the extra scaling.
+- **Render scale** changes the size of the 3D picture only: 75 % draws it at 960x600 on the Deck and enlarges it
+  with AMD FSR 1 (or bilinear), 150 % draws it at 1920x1200 and scales it down (supersampling). The HUD, menus and
+  text are drawn at the full size after that, so they stay sharp. Details, pictures and the measured cost:
+  [render-scale.md](render-scale.md).
 - **FPS limit**: above 30 only the drawing gets faster; the game world keeps its own 30 updates a second. In
   gameplay the game itself stays at about 28-30 FPS on the Deck whatever the limit (the title-screen flyover does go
   faster), so 30 is the steady choice for now ([performance.md](performance.md)). 120 is for a 120 Hz TV or monitor,
@@ -82,14 +89,19 @@ antialiasing=FXAA
 texture_filter=Anisotropic16x
 shadow_quality=2
 fps_counter=false
+render_scale=100
+upscaler=fsr1
+fsr_sharpness=80
 ```
 
-`aspect`, `hud` (`edges` or `16:9area`), `shadow_quality` (`1`, `2` or `4`), `fps_counter` and the values `45`,
-`90` and `Trilinear` are new to that format; the Windows launcher ignores what it does not know. A value the menu
+`aspect`, `hud` (`edges` or `16:9area`), `shadow_quality` (`1`, `2` or `4`), `fps_counter`, `upscaler` (`fsr1` or
+`bilinear`), `fsr_sharpness` (`0`, `20`, `40`, `60`, `80` or `100`) and the values `45`, `90` and `Trilinear` are
+new to that format (`render_scale` is in percent: `50`, `67`, `75`, `85`, `100`, `125`, `150` or `200`); the Windows launcher ignores what it does not know. A value the menu
 does not offer is ignored (the log says so) and the default is used: for `fps_limit` that is 30. Delete the file to go back to the defaults.
 
 Without the file the game starts with the Steam Deck settings: 1280x800 fullscreen, 16:10 with the HUD at the
-screen edges, FPS limit 30, VSync on, FXAA on, 16x anisotropic filtering, medium shadows, no FPS counter. The log's first `settings:` line shows what was read.
+screen edges, FPS limit 30, VSync on, FXAA on, 16x anisotropic filtering, medium shadows, no FPS counter, render scale
+100 % (AMD FSR 1 with 80 % sharpness as the upscaler when the scale is lowered). The log's first `settings:` line shows what was read.
 
 ## Overrides
 
@@ -107,7 +119,7 @@ at the next start while it is set.
   `port/src/graphics/native_apt_menu.cpp` builds the changed file at start and shows it to the game in place of the
   original. The screen asks the program for each line through the game's `PauseGame` callback with three tagged
   arguments (label, values, chosen value, and the change). The generator's `--rows` sets how many lines the screen
-  shows; the Linux build passes `--rows 13`, while without it the generator makes the original 11-line screen
+  shows; the Linux build passes `--rows 14`, while without it the generator makes the original 11-line screen
   byte for byte (the Windows build).
 - On Linux those answers come from `port/src/graphics/linux_settings.cpp` (the lines above, the file, the start
   values, the changes made at once, and the small overlay with the FPS counter and the note under the list). Windows
@@ -115,7 +127,8 @@ at the next start while it is set.
 - Changes made at once: the frame limit (`sr_native_fps_limit`, the game's render timer, the vblank pacing and the
   presentation pacing), VSync (the Vulkan swapchain is made again with the new present mode), FXAA (the pass always
   exists on Linux and is switched on or off), the FPS counter, the HUD placement (`sr_hud_edges`, read at every
-  draw). The window, the screen shape, the texture samplers and the shadow map size are made at start, so those
+  draw), the render scale, the upscaler and the FSR 1 sharpness (the renderer reads them at every frame;
+  [render-scale.md](render-scale.md)). The window, the screen shape, the texture samplers and the shadow map size are made at start, so those
   wait for a restart.
 - The runtime defines the `vsync` option in its GPU module, which the Linux build does not link: before this menu the
   option did not exist on Linux and the game always presented without VSync, whatever the start script asked for.

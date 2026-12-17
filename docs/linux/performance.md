@@ -84,6 +84,56 @@ between 36 and 58 s; flyover = the game's own benchmark. GPU = busy time per fra
 MEDIUM costs about 5 ms of GPU time per frame and keeps the limit of 30 like LOW; HIGH makes the GPU the limit
 (about 24 FPS in the street). These runs had the frame timeline on, which costs a little in every run alike.
 
+## Render scale and AMD FSR 1
+
+The in-game RENDER SCALE ([render-scale.md](render-scale.md)), December 2026, the same program for every setting,
+16:10 with the Deck defaults (FXAA, 16x, MEDIUM shadows unless noted), two interleaved series of runs (the second in the
+reverse order), the frame timeline on in every run. Street = the tutorial street at the default limit of 30, the
+game's FPS between 36 and 58 s; flyover = the game's own benchmark with **no frame limit and VSync off**, to show the
+headroom. GPU = the GPU's busy time per frame (median). The GPU clock is on automatic and moves with the load, so
+the busy time alone hides the savings: the mean clock during the measured part (read every 2 s) and busy time x
+clock (millions of GPU cycles per frame, "work") are listed too.
+
+MEDIUM shadows (the default):
+
+| Render scale | Street FPS (limit 30) | Flyover FPS, no limit | Flyover 1 % low | Flyover GPU busy ms / clock MHz | Flyover GPU work (Mcycles/frame) |
+| --- | --- | --- | --- | --- | --- |
+| 100 % (default) | 27.9 / 29.1 | 50.0 / 50.6 | 11.2 / 10.8 | 21.8 / 872, 21.5 / 867 | 19.0 / 18.6 |
+| 75 % AMD FSR 1 | 29.1 / 29.1 | 50.2 / 49.7 | 10.6 / 11.1 | 21.3 / 719, 20.8 / 691 | 15.3 / 14.3 |
+| 75 % bilinear | 28.9 / 29.0 | 46.8 / 45.8 | 11.0 / 10.5 | 21.0 / 708, 21.8 / 639 | 14.9 / 13.9 |
+| 67 % AMD FSR 1 (1 run) | - | 50.2 | 10.7 | 20.7 / 726 | 15.0 |
+| 50 % AMD FSR 1 | 29.4 / 28.2 | 50.7 / 50.4 | 11.6 / 10.5 | 19.9 / 663, 20.0 / 699 | 13.2 / 14.0 |
+| 150 % (supersampling) | 26.3 / 26.1 | 45.0 / 45.0 | 9.7 / 9.3 | 25.8 / 1197, 24.6 / 1195 | 30.9 / 29.4 |
+| 200 % (1 run) | - | 36.5 | 7.5 | 26.7 / 1413 | 37.7 |
+
+LOW shadows, flyover without a limit (100 % and 50 % twice, the others once):
+
+| Render scale | Flyover FPS | GPU busy ms / clock MHz | GPU work (Mcycles/frame) |
+| --- | --- | --- | --- |
+| 100 % | 50.3 / 49.2 | 20.5 / 608, 17.8 / 603 | 12.5 / 10.7 |
+| 75 % AMD FSR 1 | 48.6 | 15.8 / 526 | 8.3 |
+| 75 % bilinear | 45.1 | 17.4 / 459 | 8.0 |
+| 50 % AMD FSR 1 | 43.9 / 43.9 | 15.9 / 407, 16.2 / 417 | 6.5 / 6.8 |
+| 150 % | 44.1 | 25.1 / 955 | 24.0 |
+
+What this means on the Deck today:
+
+- **A lower render scale does not raise the frame rate yet.** In the street the game stays near its limit of 30 at
+  every scale up to 100 %, and without a limit the flyover stays at about 50 FPS at 100 %, 75 % and 50 % with FSR 1:
+  the limit is the CPU side of the game (the render thread), not the GPU.
+- **It does lower the GPU's work per picture**: with MEDIUM shadows by about a fifth at 75 % and about a quarter at
+  50 % (the shadow maps and the glow passes are not scaled, so the saving is smaller than the pixel count); with LOW
+  shadows by about 30 % and 40 %. The automatic GPU clock then drops (about 700 instead of 870 MHz). This is the
+  headroom the 60/90 FPS work will need.
+- **The automatic clock can overshoot**: with LOW shadows 50 % lost about 6 FPS in the uncapped flyover (twice),
+  and 75 % bilinear ran about 4 FPS below 75 % FSR 1 in both series, both with a lower clock and about the same
+  work. The clock was never changed for these tests.
+- **Supersampling costs frame rate**: 150 % holds about 26 FPS in the street (the GPU becomes the limit) and 45 in
+  the uncapped flyover; 200 % gives 36.5 there.
+- AMD FSR 1 itself (EASU and RCAS on a 1280x800 picture) is small next to that: it is within the run-to-run spread of
+  the bilinear runs' work.
+- Default: 100 %. 75 % with FSR 1 looks close to it (pictures in [render-scale.md](render-scale.md)) at less GPU work.
+
 ## Without a frame limit
 
 Measured before the QueryProtect fix (builds of the 16:10 work, FXAA off, anisotropic filtering at the game's own):
@@ -126,8 +176,7 @@ CPU cores; a steady 45 looks reachable after step 2. These are estimates.
 
 ## Other plans (not done)
 
-- The rest of the in-game settings: render scale (supersampling), MSAA and AMD FSR 1 (already listed in the menu as
-  "coming soon"; they need work in the Vulkan renderer first).
+- MSAA (listed in the menu as "coming soon"; what it needs is in [render-scale.md](render-scale.md#limits)).
 - Game options found in the game code: field of view, draw distance, cheats.
 - A single-file AppImage with its own data folder.
 

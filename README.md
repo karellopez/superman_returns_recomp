@@ -15,10 +15,14 @@ This repository is a fork. Almost all of the work comes from the original projec
 - The native renderer started from
   [crazyriddler/rexglue-native-kit](https://github.com/crazyriddler/rexglue-native-kit); the shader translator is
   [zolaware/reblue-XenosRecomp](https://github.com/zolaware/reblue-XenosRecomp) with this project's patches.
+- **[AMD FidelityFX Super Resolution 1](https://github.com/GPUOpen-Effects/FidelityFX-FSR)** (FSR 1, MIT license,
+  copyright Advanced Micro Devices, Inc.): the upscaler of the render scale setting, AMD's own code in
+  [`port/third_party/amd-fidelityfx-fsr1/`](port/third_party/amd-fidelityfx-fsr1/README.md).
 
 What this fork adds: the build, packaging and start scripts for Linux, fixes in the Vulkan back end, the shader
 translator and the Linux runtime glue, a 16:10 mode for the Deck screen, an in-game settings screen, smoother sun
-shadows with a shadow quality setting, and a sound output that does not crackle in the tests. The Windows
+shadows with a shadow quality setting, a render scale with AMD FSR 1 and supersampling, and a sound output that does
+not crackle in the tests. The Windows
 parts of the original project are still in the code but this fork does not document or package them (see
 [Windows](#windows)).
 
@@ -39,6 +43,8 @@ This port was made for this version of the game:
 This repository has **no license file**, and neither has the original project. That means the rights of the
 original authors apply: GitHub's terms let you view and fork it, but there is no permission to redistribute the code
 or builds made from it. This fork does not add a license. Superman Returns itself belongs to its rights holders.
+Third-party code inside the repository keeps its own license (for example AMD's FSR 1 headers: MIT, with the license
+text next to them).
 
 ## Status (December 2026)
 
@@ -62,6 +68,9 @@ changed, saved, and taken again at the next start. The HUD at the real screen ed
 tutorial street, the Jor-El message, the take-off, flying over Midtown from a loaded save, the pause menu and the
 settings screen. The sun shadows (the fixed blur and the three shadow quality levels) were checked over Midtown in
 daylight from a loaded save and in the tutorial street at night ([docs/linux/shadows.md](docs/linux/shadows.md)).
+The render scale (50 to 200 %, AMD FSR 1, bilinear, supersampling) was checked the same way in Midtown, the tutorial
+street, its pause menu and screen effects, the title flyover, in 16:10 and 16:9, with each shadow quality, and changed
+from the settings screen while playing ([docs/linux/render-scale.md](docs/linux/render-scale.md)).
 
 Not checked yet: missions beyond the tutorial start, in-engine cutscenes, the kryptonite fight, saving, co-op, sleep
 and resume, a docked Deck on an external screen, and starting from Desktop Mode.
@@ -78,6 +87,7 @@ and resume, a docked Deck on an external screen, and starting from Desktop Mode.
 | Frame limit 30 / 45 / 60 / 90 / 120 / unlimited | in-game settings (at once); default 30 |
 | VSync | in-game settings (at once); default on |
 | FXAA | in-game settings (at once); default on |
+| Render scale 50-200 % for the 3D picture (HUD and menus always at full size): below 100 % upscaled with AMD FSR 1 or bilinear, above 100 % supersampling | in-game settings, RENDER SCALE, UPSCALER, FSR 1 SHARPNESS (at once); default 100 % ([docs/linux/render-scale.md](docs/linux/render-scale.md)) |
 | Texture filtering: trilinear or 2x-16x anisotropic | in-game settings (after a restart); default 16x |
 | Shadow quality: low (the game's 640x640 shadow maps), medium (1280x1280), high (2560x2560) | in-game settings (after a restart); default medium ([docs/linux/shadows.md](docs/linux/shadows.md)) |
 | FPS counter | in-game settings (at once); default off |
@@ -88,9 +98,9 @@ and resume, a docked Deck on an external screen, and starting from Desktop Mode.
 
 Not available on Linux today:
 
-- **Render scale (supersampling), MSAA and AMD FSR 1**: shown as "coming soon" in the in-game settings. The program
-  options exist (`--sr_native_render_scale`, `--sr_native_msaa_samples`), but the Vulkan renderer accepts only `1`
-  for both (and for `--sr_native_bloom_quality`); any other value stops the game with a message. Planned.
+- **MSAA**: shown as "coming soon" in the in-game settings. The program option exists (`--sr_native_msaa_samples`),
+  but the Vulkan renderer accepts only `1` (and only `1` for `--sr_native_bloom_quality`); any other value stops the
+  game with a message. What it needs is in [docs/linux/render-scale.md](docs/linux/render-scale.md#limits).
 - Ray-traced shadows and reflections, DLSS and the Windows frame generation: Direct3D 12 / Windows only.
 
 ## Play on the Steam Deck
@@ -192,6 +202,7 @@ Linux-specific fixes of this fork are described in the [docs/linux/](docs/linux/
 | [docs/linux/packaging.md](docs/linux/packaging.md) | the play folder, the start scripts and their overrides, Steam |
 | [docs/linux/aspect-16-10.md](docs/linux/aspect-16-10.md) | how the 16:10 mode works and its switches |
 | [docs/linux/shadows.md](docs/linux/shadows.md) | how the game draws its sun shadows, the blur fix and the shadow quality setting |
+| [docs/linux/render-scale.md](docs/linux/render-scale.md) | the render scale, AMD FSR 1 and supersampling: settings, how it works, limits |
 | [docs/linux/audio.md](docs/linux/audio.md) | the paced sound output and the test switches |
 | [docs/linux/performance.md](docs/linux/performance.md) | what was measured on the Deck, and the plan toward 90 FPS |
 | [docs/linux/troubleshooting.md](docs/linux/troubleshooting.md) | logs, fallbacks, common problems |

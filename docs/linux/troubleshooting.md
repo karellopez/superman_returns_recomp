@@ -20,6 +20,7 @@ Useful lines in `game-*.log`:
 | `native APT menu: installed original Pause/Toggle assets, ...` | the GRAPHICS OPTIONS entry was added to the pause menu |
 | `native Vulkan: FXAA on, anisotropic filtering 16 (device anisotropy enabled)` | the picture options were taken |
 | `native Vulkan: shadow quality 2 (shadow map 2x the game's size in each direction)` and `stacked resolve: created volume 1280x1280x4 ...` | the shadow quality in use and the size of the shadow cascades ([shadows.md](shadows.md)) |
+| `native Vulkan: render scale 75 %, upscaler AMD FSR 1, FSR 1 sharpness 80 %` and `render scale: 75 % (960x600 -> 1280x800), AMD FSR 1 (EASU + RCAS sharpness 80 %)` | the render scale at start, then the sizes and the upscaler in use (again after a change in the menu); no second line at 100 % ([render-scale.md](render-scale.md)) |
 | `native graphics: Canary pacing target=30 vsync=true ...` | the frame limit and VSync in use (`live pacing ...` after a change in the menu) |
 | `paced audio: endpoint '...'` and `paced audio: ... frames played ...` | the paced sound output is running ([audio.md](audio.md)) |
 | `null audio: silent output selected ...` | the silent test output is on (`SR_AUDIO_NULL=1`): no sound by design |
@@ -89,6 +90,15 @@ More speed in play is future work ([performance.md](performance.md)).
 **Videos or cutscenes play very slowly.** This was a Linux-only bug (page-fault handling) fixed by the QueryProtect
 change; it needs Linux 6.11 or newer for the fast path. `SR_QUERY_PROTECT_PROCMAP=0` switches the fix off (only for
 comparisons).
+
+**Render scale: the 3D picture looks soft, or the game is slower.**
+
+- Below 100 % the 3D picture is drawn smaller and enlarged: AMD FSR 1 keeps edges sharper than bilinear, and more
+  FSR 1 SHARPNESS makes it crisper (it can also show a light halo along strong edges). 85 % or 75 % look close to
+  100 %; 50 % is visibly softer. The HUD and the text are never scaled.
+- Above 100 % (supersampling) costs GPU time roughly in proportion to the pixels (150 % draws 2.25 times as many):
+  on the Deck it can drop below the frame limit ([performance.md](performance.md#render-scale-and-amd-fsr-1)).
+- The change applies at the next frame; the log line `render scale: ...` shows the sizes in use.
 
 **Shadows: steps along the edges, or slower after changing SHADOW QUALITY.**
 

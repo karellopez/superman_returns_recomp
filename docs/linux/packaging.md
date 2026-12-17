@@ -46,8 +46,8 @@ prefix is used. A 142 MB play folder was measured for the tested build.
 - `play-superman.sh`: the normal way to start. The graphics settings come from the in-game settings screen (pause
   menu -> GRAPHICS OPTIONS, saved in `userdata/settings.ini`; [settings-menu.md](settings-menu.md)). Without that
   file the game starts with the Steam Deck settings: 1280x800 fullscreen, 16:10, FPS limit 30, VSync on, FXAA, 16x
-  anisotropic filtering. The script itself fixes only what the menu does not offer: the Vulkan renderer, shadow
-  quality 1, MSAA 1, intro videos skipped, controller input (keyboard and mouse off).
+  anisotropic filtering, medium shadows, render scale 100 %. The script itself fixes only what the menu does not
+  offer: the Vulkan renderer, MSAA 1, intro videos skipped, controller input (keyboard and mouse off).
 - `play-superman-16x9.sh`: the same, but always in 16:9 (black bars above and below on the Deck screen), whatever the
   settings file says. A fallback; to switch for good, use the menu's ASPECT RATIO line.
 
