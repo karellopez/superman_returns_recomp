@@ -196,7 +196,8 @@ bool GameRenderer::Record(const guest::RenderPacket& packet,VkCommandBuffer comm
       s<<"draw vs="<<Hex(d->vertex_shader?d->vertex_shader->hash:0)<<" ps="<<Hex(d->pixel_shader?d->pixel_shader->hash:0)<<" prim="<<int(d->primitive)<<" n="<<d->count<<(d->indexed?" idx":"")<<(d->inline_vertices?" inline":"")
        <<" c0="<<Surface(d->colors[0])<<" c1="<<Surface(d->colors[1])<<" ds="<<Surface(d->depth)<<" mask="<<Hex(d->registers[0x104])<<" depthctl="<<Hex(d->registers[0x200])<<" blend0="<<Hex(d->registers[0x201])
        <<(d->ui_tag?" ui="+Hex(d->ui_tag):std::string())<<" vp="<<d->viewport.x<<","<<d->viewport.y<<","<<d->viewport.width<<"x"<<d->viewport.height<<" z="<<d->viewport.min_depth<<".."<<d->viewport.max_depth<<" sc="<<d->scissor.left<<","<<d->scissor.top<<","<<d->scissor.right<<","<<d->scissor.bottom<<" tex=";
-      for(uint32_t slot=0;slot<32;++slot) if((d->texture_fetch[slot][0]&3)==2) s<<slot<<":"<<Hex(d->texture_fetch[slot][1])<<(d->textures[slot]?"u":"")<<",";
+      // slot:address[u = uploaded]/fetch word 3 (filters: mag bits 19-20, min 21-22, mip 23-24, anisotropy 25-27)
+      for(uint32_t slot=0;slot<32;++slot) if((d->texture_fetch[slot][0]&3)==2) s<<slot<<":"<<Hex(d->texture_fetch[slot][1])<<(d->textures[slot]?"u":"")<<"/"<<Hex(d->texture_fetch[slot][3])<<",";
       if(d->inline_vertices && d->inline_stride>=8) {
         uint32_t offset=UINT32_MAX;for(auto& a:d->attributes) if((a.usage==0 || a.usage==9) && a.index==0) {offset=a.offset;break;}
         float x0=1e30f,y0=1e30f,x1=-1e30f,y1=-1e30f;
