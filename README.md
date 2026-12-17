@@ -57,7 +57,9 @@ effects that stopped at the edges of the 16:9 area in 16:10. Both are fixed in t
 has **not** been heard through a speaker yet.
 
 The in-game settings screen (pause menu -> GRAPHICS OPTIONS) was driven with the game's own test pad: every line
-changed, saved, and taken again at the next start.
+changed, saved, and taken again at the next start. The HUD at the real screen edges in 16:10 was checked in the
+tutorial street, the Jor-El message, the take-off, flying over Midtown from a loaded save, the pause menu and the
+settings screen.
 
 Not checked yet: missions beyond the tutorial start, in-engine cutscenes, the kryptonite fight, saving, co-op, sleep
 and resume, a docked Deck on an external screen, and starting from Desktop Mode.
@@ -69,7 +71,8 @@ and resume, a docked Deck on an external screen, and starting from Desktop Mode.
 | Vulkan renderer (the project's native renderer, no Xbox GPU emulation) | always on in the start scripts (`--sr_renderer=native --sr_native_api=vulkan`) |
 | In-game settings, with the controller, saved in `userdata/settings.ini` | pause menu -> GRAPHICS OPTIONS ([docs/linux/settings-menu.md](docs/linux/settings-menu.md)) |
 | Resolution and display mode (fullscreen or windowed) | in-game settings (after a restart); default 1280x800 fullscreen |
-| 16:10 picture on the whole 1280x800 Deck screen (HUD and menus stay 16:9 in the middle), or the original 16:9 | in-game settings (after a restart); default 16:10. `play-superman-16x9.sh` always starts in 16:9 |
+| 16:10 picture on the whole 1280x800 Deck screen (menus, title and videos stay 16:9 in the middle), or the original 16:9 | in-game settings (after a restart); default 16:10. `play-superman-16x9.sh` always starts in 16:9 |
+| In 16:10: the gameplay HUD at the real top and bottom of the screen, or in the 16:9 area with the menus | in-game settings, HUD (at once); default screen edges |
 | Frame limit 30 / 45 / 60 / 90 / unlimited | in-game settings (at once); default 30 |
 | VSync | in-game settings (at once); default on |
 | FXAA | in-game settings (at once); default on |
@@ -139,8 +142,9 @@ The full steps are in [docs/linux/building.md](docs/linux/building.md). In short
   start the game with `SR_AUDIO_PACED=0` (Steam: Properties -> Launch Options `SR_AUDIO_PACED=0 %command%`).
 - The first time the game shows something new, a shader may have to be made: about 0.2 s each, two at a time, so a
   short hitch. Running `build_shader_library.sh` again adds those shaders to the library.
-- 16:10 works only with the Vulkan renderer (the Direct3D 12 renderer keeps 16:9). The HUD and menus stay in the
-  16:9 area in the middle. A full-screen textured 2D overlay, if the game draws one, would be stretched by 11 % in
+- 16:10 works only with the Vulkan renderer (the Direct3D 12 renderer keeps 16:9). Menus, the title screen and
+  videos stay in the 16:9 area in the middle; the HUD goes to the screen edges (or stays in the middle with the
+  setting HUD: 16:9 AREA). A full-screen textured 2D overlay, if the game draws one, would be stretched by 11 % in
   height. Co-op split screen is laid out for 16:9.
 - 45 FPS does not hold yet (40.5-40.7 FPS in the benchmark scene), and in gameplay the game stays at about 28-30 FPS
   whatever the limit; 30 is the steady choice on the Deck's 90 Hz screen. Without a limit the speed varies and the

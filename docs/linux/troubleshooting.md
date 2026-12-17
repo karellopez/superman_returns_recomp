@@ -13,6 +13,7 @@ Useful lines in `game-*.log`:
 | --- | --- |
 | `sr_aspect=16:10: engine render size 1280x800, ...` | 16:10 is on |
 | `sr_aspect=16:10 needs the native renderer with sr_native_api=vulkan; using 16:9` | 16:10 was asked for but is not possible with this renderer |
+| `hud edges: widget movie=Main_Hud depth=... name=... edge=... at x,y` | 16:10 with the HUD at the screen edges: a HUD widget was seen and where it goes (`edge=` top, bottom or centre) (again with `(moved by the game)` when the game moves it) |
 | `settings: <folder>/settings.ini resolution=... fps_limit=... vsync=...` | the in-game settings read at start (`(not there yet: defaults)` = no file yet) |
 | `settings: <key>=<value> from the command line (overrides the settings file for this start)` | an override from the start script's environment or an extra argument |
 | `settings: <key>=<value> (applied at once)` / `(applies after a restart)` | a change made in the GRAPHICS OPTIONS screen, and where it was saved |
@@ -46,6 +47,11 @@ still works: edit `userdata/settings.ini` by hand ([settings-menu.md](settings-m
 **A setting from the menu is not taken at the next start.** Look for a `from the command line` line in the log: an
 override (`SR_ASPECT`, `SR_FPS_LIMIT`, `SR_WIDTH`/`SR_HEIGHT`, an extra argument, `play-superman-16x9.sh`) wins for
 that start. To go back to the defaults, delete `userdata/settings.ini`.
+
+**A HUD element sits in the wrong place in 16:10, or does not line up with what it marks.** Switch the HUD to the
+16:9 area (pause menu -> GRAPHICS OPTIONS -> HUD: 16:9 AREA, at once): that is the placement from before the
+screen-edge HUD. A note of the element and the place in the game helps
+([aspect-16-10.md](aspect-16-10.md#the-hud-at-the-screen-edges) lists which widgets move).
 
 **The picture looks wrong in 16:10.** Try 16:9: pause menu -> GRAPHICS OPTIONS -> ASPECT RATIO 16:9 and restart, or
 `play-superman-16x9.sh`, or the launch option `SR_ASPECT=16:9 %command%`. If 16:9 is fine, the problem is in the

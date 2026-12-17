@@ -8,7 +8,7 @@ is no launcher.
 1. During play press **START** (the game's pause menu).
 2. Go down to **GRAPHICS OPTIONS** (between AUDIO OPTIONS and QUIT GAME) and press **A**.
 3. **Up / down** (D-pad or left stick) chooses a line, **left / right** changes its value. The last line, **PAGE**,
-   turns to the next page: there are three pages.
+   turns to the next page: there are three pages (12 lines: 5, 5 and 2).
 4. **B** goes back to the pause menu, **START** back to the game.
 
 This is the game's own menu screen (the original project adds it to the game's pause menu), so the game handles the
@@ -28,6 +28,7 @@ game files, and the entry is then missing.
 | RESOLUTION * | 1280x800, 1280x720, 1920x1080, 1920x1200, 2560x1440, 3840x2160 and the screen's own size when it is not in the list | after a restart |
 | DISPLAY MODE * | fullscreen, windowed | after a restart |
 | ASPECT RATIO * | 16:10 (the whole Deck screen), 16:9 (the original shape, black bars on the Deck) | after a restart |
+| HUD | screen edges (in 16:10 the gameplay HUD sits at the real top and bottom of the screen), 16:9 area (the HUD stays in the centred 16:9 area with the menus) | at once; no effect in 16:9 |
 | FPS LIMIT | 30, 45, 60, 90, unlimited | at once |
 | VSYNC | on, off | at once |
 | FXAA | on, off | at once |
@@ -50,6 +51,11 @@ Notes:
   60 Hz rhythm (the original project's rule); with VSync off it is really unlimited.
 - **VSync off** presents each picture at once (it can tear); **on** waits for the screen's refresh.
 - **Texture filter**: trilinear is the plain filtering without anisotropy; 16x is the sharpest at a slant.
+- **HUD**: only matters in 16:10. "Screen edges" moves the gameplay HUD's edge widgets (health and power meters,
+  counters, the radar, the region name, button hints, the Jor-El messages), the cinema bars and the pause menu's
+  two decorative bands to the real top and bottom of the screen, at their size; menus and markers over the world stay
+  where they are ([aspect-16-10.md](aspect-16-10.md#the-hud-at-the-screen-edges)). "16:9 area" keeps everything in
+  the centred 16:9 area, as before this setting existed.
 
 ## Where it is saved
 
@@ -62,6 +68,7 @@ launcher's format (`key=value` lines; lines the menu does not own, and comments,
 resolution=1280x800
 display_mode=Fullscreen
 aspect=16:10
+hud=edges
 fps_limit=30
 vsync=true
 antialiasing=FXAA
@@ -69,11 +76,11 @@ texture_filter=Anisotropic16x
 fps_counter=false
 ```
 
-`aspect`, `fps_counter` and the values `45`, `90` and `Trilinear` are new to that format; the Windows launcher
-ignores what it does not know. Delete the file to go back to the defaults.
+`aspect`, `hud` (`edges` or `16:9area`), `fps_counter` and the values `45`, `90` and `Trilinear` are new to that
+format; the Windows launcher ignores what it does not know. Delete the file to go back to the defaults.
 
-Without the file the game starts with the Steam Deck settings: 1280x800 fullscreen, 16:10, FPS limit 30, VSync on,
-FXAA on, 16x anisotropic filtering, no FPS counter. The log's first `settings:` line shows what was read.
+Without the file the game starts with the Steam Deck settings: 1280x800 fullscreen, 16:10 with the HUD at the
+screen edges, FPS limit 30, VSync on, FXAA on, 16x anisotropic filtering, no FPS counter. The log's first `settings:` line shows what was read.
 
 ## Overrides
 
@@ -90,13 +97,16 @@ at the next start while it is set.
   derives it at build time from the game's `ui.AST` as a copy/insert recipe (no game data in the repository), and
   `port/src/graphics/native_apt_menu.cpp` builds the changed file at start and shows it to the game in place of the
   original. The screen asks the program for each line through the game's `PauseGame` callback with three tagged
-  arguments (label, values, chosen value, and the change).
+  arguments (label, values, chosen value, and the change). The generator's `--rows` sets how many lines the screen
+  shows; the Linux build passes `--rows 12`, while without it the generator makes the original 11-line screen
+  byte for byte (the Windows build).
 - On Linux those answers come from `port/src/graphics/linux_settings.cpp` (the lines above, the file, the start
   values, the changes made at once, and the small overlay with the FPS counter and the note under the list). Windows
   keeps the original project's lines (ray tracing, DLSS, API, ...) and its launcher.
 - Changes made at once: the frame limit (`sr_native_fps_limit`, the game's render timer, the vblank pacing and the
   presentation pacing), VSync (the Vulkan swapchain is made again with the new present mode), FXAA (the pass always
-  exists on Linux and is switched on or off), the FPS counter. The window, the screen shape and the texture samplers
+  exists on Linux and is switched on or off), the FPS counter, the HUD placement (`sr_hud_edges`, read at every
+  draw). The window, the screen shape and the texture samplers
   are made at start, so those wait for a restart.
 - The runtime defines the `vsync` option in its GPU module, which the Linux build does not link: before this menu the
   option did not exist on Linux and the game always presented without VSync, whatever the start script asked for.
