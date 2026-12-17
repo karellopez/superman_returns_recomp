@@ -47,23 +47,23 @@ void ResultsDialog::OnDraw(ImGuiIO& io) {
   ImGui::SetNextWindowBgAlpha(0.85f);
   ImGui::Begin("Benchmark - Superman Returns", nullptr,
                ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings);
-  if (r.valid) ImGui::TextUnformatted("Resultado válido");
-  else ImGui::Text("Resultado inválido: %s", r.reason.c_str());
+  if (r.valid) ImGui::TextUnformatted("Valid result");
+  else ImGui::Text("Invalid result: %s", r.reason.c_str());
   ImGui::Separator();
   const auto& s = r.stats;
-  ImGui::Text("FPS médio: %.1f", s.avg_fps);
-  ImGui::Text("FPS mínimo: %.1f", s.min_fps);
-  ImGui::Text("1%% low: %.1f   0,1%% low: %.1f", s.low1_fps, s.low01_fps);
-  ImGui::Text("Tempo de quadro (ms): p50 %.1f   p95 %.1f   p99 %.1f   máximo %.1f", s.p50_ms, s.p95_ms,
+  ImGui::Text("Average FPS: %.1f", s.avg_fps);
+  ImGui::Text("Minimum FPS: %.1f", s.min_fps);
+  ImGui::Text("1%% low: %.1f   0.1%% low: %.1f", s.low1_fps, s.low01_fps);
+  ImGui::Text("Frame time (ms): p50 %.1f   p95 %.1f   p99 %.1f   max %.1f", s.p50_ms, s.p95_ms,
               s.p99_ms, s.max_ms);
-  ImGui::Text("Quadros: %u   Duração: %.1f s", s.frames, s.seconds);
+  ImGui::Text("Frames: %u   Duration: %.1f s", s.frames, s.seconds);
   ImGui::Separator();
   ImGui::PushTextWrapPos(ImGui::GetFontSize() * 40.0f);
   ImGui::TextUnformatted(r.settings_text.c_str());
-  if (r.saved) ImGui::Text("Salvo em: %s", r.json_path.c_str());
-  else ImGui::TextUnformatted("Não foi possível salvar o arquivo");
+  if (r.saved) ImGui::Text("Saved to: %s", r.json_path.c_str());
+  else ImGui::TextUnformatted("Could not save the file");
   ImGui::PopTextWrapPos();
-  const bool close = ImGui::Button("Fechar") || CloseKeyPressed();
+  const bool close = ImGui::Button("Close") || CloseKeyPressed();
   ImGui::End();
   if (close && quit_) {
     REXLOG_INFO("benchmark: results closed, quitting");

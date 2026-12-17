@@ -1,16 +1,16 @@
 <#
-Roda tools\bench\bench.ps1 com os argumentos que o launcher passa para a API escolhida (janela 1280x720,
-limite de 30 FPS por padrão, opções de melhoria no padrão do jogo). O resultado vai para logs\bench_results.csv.
+Runs tools\bench\bench.ps1 with the arguments the launcher passes for the chosen API (1280x720 window,
+30 FPS limit by default, enhancement options at the game's defaults). The result goes to logs\bench_results.csv.
 
-Uso: tools\bench\bench_api.ps1 -Api vulkan|d3d12 -Name <rótulo> [-FpsLimit 60] [-Profile] [-Timeline] [-TimelineDetail] [-Gate record|check] [-Exe <caminho>]
-  -Profile liga SR_VULKAN_PROFILE=1 e copia o log do jogo para logs\bench_<Name>.log.
-  -Timeline liga SR_FRAME_TIMELINE, grava logs\timeline_<Name>.csv e imprime a tabela do estágio limitante
-            (tools\analysis\frame_timeline_report.py), também salva em logs\timeline_<Name>.txt.
-  -TimelineDetail so tem efeito junto de -Timeline: liga SR_FRAME_TIMELINE_DETAIL=1, que acrescenta os contadores
-            finos do front-end da thread do jogo (frontend, fe_*, game_guest, frontend_other). Custa duas
-            leituras de relogio (inicio e fim) por regiao cronometrada (ver docs\upstream-notes\native-renderer-timeline.md).
-  -Gate    record grava a referência de imagem (build boa); check compara e falha se a imagem divergir (tools\bench\image_gate.ps1).
-  -Exe     padrão: port\out\build\win-amd64-dist\superman_returns.exe
+Usage: tools\bench\bench_api.ps1 -Api vulkan|d3d12 -Name <label> [-FpsLimit 60] [-Profile] [-Timeline] [-TimelineDetail] [-Gate record|check] [-Exe <path>]
+  -Profile sets SR_VULKAN_PROFILE=1 and copies the game log to logs\bench_<Name>.log.
+  -Timeline sets SR_FRAME_TIMELINE, writes logs\timeline_<Name>.csv and prints the limiting-stage table
+            (tools\analysis\frame_timeline_report.py), also saved to logs\timeline_<Name>.txt.
+  -TimelineDetail only works together with -Timeline: sets SR_FRAME_TIMELINE_DETAIL=1, which adds the fine
+            counters of the game thread's front end (frontend, fe_*, game_guest, frontend_other). It costs two
+            clock reads (start and end) per timed region (see docs\upstream-notes\native-renderer-timeline.md).
+  -Gate    record writes the image reference (a good build); check compares and fails if the image differs (tools\bench\image_gate.ps1).
+  -Exe     default: port\out\build\win-amd64-dist\superman_returns.exe
 #>
 param(
   [Parameter(Mandatory)] [ValidateSet('vulkan', 'd3d12')] [string]$Api,
@@ -38,7 +38,7 @@ $gameArgs = @(
 ) -join ' '
 if ($ExtraGameArgs.Trim()) { $gameArgs += ' ' + $ExtraGameArgs.Trim() }
 if($FrameGeneration) {
-  if(-not (Test-Path -LiteralPath $FrameGenerationDll -PathType Leaf)) {throw "Lossless.dll ausente: $FrameGenerationDll"}
+  if(-not (Test-Path -LiteralPath $FrameGenerationDll -PathType Leaf)) {throw "Lossless.dll missing: $FrameGenerationDll"}
   $gameArgs += ' --sr_lsfg=true --sr_lsfg_mode=performance --sr_lsfg_dll="' + $FrameGenerationDll + '"'
 } else { $gameArgs += ' --sr_lsfg=false' }
 $prevProfile = $env:SR_VULKAN_PROFILE
@@ -56,8 +56,8 @@ try {
   & "$PSScriptRoot\bench.ps1" -Name $Name -Exe $Exe -ExtraArgs $gameArgs -TitleTimeout 180 -WorldTimeout 200 -WindowMetadata $WindowMetadata
   if ($Gate) { & "$PSScriptRoot\image_gate.ps1" -Name $Name -Mode $Gate }
 } finally {
-  # O jogo já terminou: restaura as variáveis de ambiente primeiro, para que nenhuma falha abaixo
-  # deixe SR_FRAME_TIMELINE / SR_FRAME_TIMELINE_DETAIL / SR_VULKAN_PROFILE vazarem para a sessão do chamador nem mascare o erro do bench.
+  # The game has finished: restore the environment variables first, so that no failure below
+  # leaks SR_FRAME_TIMELINE / SR_FRAME_TIMELINE_DETAIL / SR_VULKAN_PROFILE into the caller's session or hides the bench error.
   if ($null -ne $prevTimeline) { $env:SR_FRAME_TIMELINE = $prevTimeline } else { Remove-Item env:SR_FRAME_TIMELINE -ErrorAction SilentlyContinue }
   if ($null -ne $prevTimelineDetail) { $env:SR_FRAME_TIMELINE_DETAIL = $prevTimelineDetail } else { Remove-Item env:SR_FRAME_TIMELINE_DETAIL -ErrorAction SilentlyContinue }
   if ($null -ne $prevProfile) { $env:SR_VULKAN_PROFILE = $prevProfile } else { Remove-Item env:SR_VULKAN_PROFILE -ErrorAction SilentlyContinue }
@@ -67,12 +67,12 @@ try {
     Copy-Item "$root\logs\game.log" "$root\logs\bench_$Name.log" -Force
   }
   if ($Timeline -and -not (Test-Path $timelineCsv)) {
-    Write-Warning "timeline csv ausente: $timelineCsv"
+    Write-Warning "timeline csv missing: $timelineCsv"
   }
   if ($Timeline -and (Test-Path $timelineCsv)) {
-    # Best-effort: uma falha no relatório não pode mascarar o resultado do bench nem abortar este finally.
+    # Best-effort: a failure in the report must not hide the bench result or abort this finally block.
     try {
-      # O relatório tem acentos: força UTF-8 na saída do python e na leitura pelo PowerShell (5.1 usaria a página OEM).
+      # The report may hold non-ASCII text: force UTF-8 for Python's output and for PowerShell's reading (5.1 would use the OEM code page).
       $prevConsoleEnc = [Console]::OutputEncoding
       $prevPyEnc = $env:PYTHONIOENCODING
       try {
@@ -80,7 +80,7 @@ try {
         $env:PYTHONIOENCODING = 'utf-8'
         $budgetMs = if ($FpsLimit -gt 0) { 1000.0 / $FpsLimit } else { 1000.0 / 60.0 }
         $report = @(python "$root\tools\analysis\frame_timeline_report.py" $timelineCsv --budget-ms ($budgetMs.ToString('0.000000', [System.Globalization.CultureInfo]::InvariantCulture)))
-        if ($LASTEXITCODE -ne 0) { throw "frame_timeline_report.py terminou com codigo $LASTEXITCODE" }
+        if ($LASTEXITCODE -ne 0) { throw "frame_timeline_report.py exited with code $LASTEXITCODE" }
       } finally {
         try { [Console]::OutputEncoding = $prevConsoleEnc } catch { }
         if ($null -ne $prevPyEnc) { $env:PYTHONIOENCODING = $prevPyEnc } else { Remove-Item env:PYTHONIOENCODING -ErrorAction SilentlyContinue }
@@ -88,7 +88,7 @@ try {
       $report | Set-Content "$root\logs\timeline_$Name.txt" -Encoding UTF8
       $report
     } catch {
-      Write-Warning "Relatorio de timeline nao gerado: $($_.Exception.Message)"
+      Write-Warning "Timeline report not written: $($_.Exception.Message)"
     }
   }
 }

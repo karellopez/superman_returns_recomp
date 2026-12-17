@@ -1,17 +1,17 @@
 <#
-Gate de imagem do bench: compara o screenshot do instante em que o HUD é detectado
-(logs\bench_<Nome>_start.png, salvo pelo bench.ps1) com uma referência da build boa
-(artifacts\golden\start.png, local e ignorada pelo Git).
+Bench image gate: compares the screenshot taken when the HUD is detected
+(logs\bench_<Name>_start.png, saved by bench.ps1) with a reference from a good build
+(artifacts\golden\start.png, local and ignored by Git).
 
-Duas camadas (veja image_gate_lib.ps1): PSNR e histograma globais, folgados (so pegam falhas grosseiras), e regioes
-fixas (logo e barras do HUD, capa do personagem) por diferenca de cor media, cromaticidade e PSNR. O angulo da
-camera na abertura da fase varia entre execucoes; HUD e personagem ficam no mesmo lugar.
+Two layers (see image_gate_lib.ps1): global PSNR and histogram, loose (they only catch gross failures), and fixed
+regions (logo and HUD bars, the character's cape) by mean colour difference, chromaticity and PSNR. The camera
+angle at the start of the level varies between runs; the HUD and the character stay in the same place.
 
-  -Mode record   grava a referência a partir do screenshot (rode numa build que se sabe boa)
-  -Mode check    compara; sai com erro se reprovar
+  -Mode record   writes the reference from the screenshot (run it on a build known to be good)
+  -Mode check    compares; exits with an error if it fails
 
-Uso: tools\bench\image_gate.ps1 -Name <nome do bench> -Mode record|check
-Normalmente chamado por: tools\bench\bench_api.ps1 -Gate record|check
+Usage: tools\bench\image_gate.ps1 -Name <bench name> -Mode record|check
+Usually called by: tools\bench\bench_api.ps1 -Gate record|check
 #>
 param(
   [Parameter(Mandatory)] [string]$Name,

@@ -626,7 +626,7 @@ bool TextureFastProofs() {
   }();
   return enabled;
 }
-// Ponteiro do host para uma faixa do jogo, ou nullptr se ela cai fora do espaÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â§o de endereÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â§os.
+// Host pointer to a guest range, or nullptr if it falls outside the address space.
 const uint8_t* GuestSource(uint8_t* base, uint32_t address, uint32_t length) {
   if(uint64_t(address)+length>(uint64_t{1}<<32)) return nullptr;
   if(address>=0xa0000000u && address<0xc0000000u) {

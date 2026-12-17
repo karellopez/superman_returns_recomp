@@ -26,7 +26,7 @@ SR_TEST(benchmark_clock_warms_up_then_measures_sixty_seconds) {
 SR_TEST(benchmark_clock_invalidates_when_the_scene_stops) {
   Clock c; c.OnFrame(1, true); c.OnFrame(7, true); c.OnFrame(7.02, false);
   SR_CHECK(c.phase() == Phase::Done); SR_CHECK(!c.valid());
-  SR_CHECK(c.reason() == "a cena 3D foi interrompida (vídeo de demonstração ou carregamento)");
+  SR_CHECK(c.reason() == "the 3D scene was interrupted (attract video or loading)");
 }
 
 SR_TEST(benchmark_clock_invalidates_when_a_video_starts) {
@@ -35,7 +35,7 @@ SR_TEST(benchmark_clock_invalidates_when_a_video_starts) {
   Clock c; c.OnFrame(1, true); c.OnFrame(7, true);
   c.Interrupt();
   SR_CHECK(c.phase() == Phase::Done); SR_CHECK(!c.valid());
-  SR_CHECK(c.reason() == "a cena 3D foi interrompida (vídeo de demonstração ou carregamento)");
+  SR_CHECK(c.reason() == "the 3D scene was interrupted (attract video or loading)");
   Clock waiting; waiting.Interrupt();  // before the scene (boot videos): ignored
   SR_CHECK(waiting.phase() == Phase::WaitingScene);
 }
@@ -43,7 +43,7 @@ SR_TEST(benchmark_clock_invalidates_when_a_video_starts) {
 SR_TEST(benchmark_clock_gives_up_when_the_title_never_appears) {
   Clock c; c.OnFrame(119, false); SR_CHECK(c.phase() == Phase::WaitingScene);
   c.OnFrame(121, false); SR_CHECK(c.phase() == Phase::Done); SR_CHECK(!c.valid());
-  SR_CHECK(c.reason() == "a cena do título não apareceu");
+  SR_CHECK(c.reason() == "the title scene did not appear");
 }
 
 SR_TEST(benchmark_stats_use_slowest_frames_for_lows) {
@@ -67,16 +67,16 @@ SR_TEST(benchmark_stats_use_slowest_frames_for_lows) {
 SR_TEST(benchmark_result_json_contains_metrics_and_reason) {
   Result r;
   r.phase = Phase::Done; r.valid = false;
-  r.reason = "a cena 3D foi interrompida (vídeo de demonstração ou carregamento)";
+  r.reason = "the 3D scene was interrupted (attract video or loading)";
   r.stats.avg_fps = 41.25; r.stats.frames = 2475;
-  r.settings_text = "API d3d12 \"teste\" C:\\jogo";
+  r.settings_text = "API d3d12 \"test\" C:\\game";
   const auto json = FormatResultJson(r, "2026-10-28T12:00:00");
   SR_CHECK(json.find("\"valid\": false") != std::string::npos);
   SR_CHECK(json.find(r.reason) != std::string::npos);
   SR_CHECK(json.find("\"avg_fps\": 41.25") != std::string::npos);
   SR_CHECK(json.find("\"frames\": 2475") != std::string::npos);
   SR_CHECK(json.find("\"timestamp\": \"2026-10-28T12:00:00\"") != std::string::npos);
-  SR_CHECK(json.find("API d3d12 \\\"teste\\\" C:\\\\jogo") != std::string::npos);  // escaped
+  SR_CHECK(json.find("API d3d12 \\\"test\\\" C:\\\\game") != std::string::npos);  // escaped
 }
 
 SR_TEST(benchmark_result_saves_json_and_frame_csv) {

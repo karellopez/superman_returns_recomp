@@ -8,10 +8,10 @@
 #include <cstdint>
 
 namespace superman_returns::native {
-// Hasheia memória do jogo onde ela está, sem a cópia de CheckedGuestReads.
-// `hash(data, size, seed)` roda dentro de um frame SEH: uma faixa não confirmada ou ilegível devolve
-// false e deixa `out` intacto, como uma leitura checada que falha. O valor é o mesmo que o hash de
-// uma cópia daria.
+// Hashes guest memory in place, without the copy that CheckedGuestReads makes.
+// `hash(data, size, seed)` runs inside an SEH frame: an uncommitted or unreadable range returns
+// false and leaves `out` untouched, like a checked read that fails. The value is the same as the
+// hash of a copy would be.
 template <class Hash>
 bool HashGuestRange(const void* source, uint32_t length, uint64_t seed, Hash hash, uint64_t& out) {
   if (!source || !length || length > 0x20000000u) return false;

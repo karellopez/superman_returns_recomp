@@ -98,7 +98,7 @@ def test_cli_prints_the_table_and_json(tmp_path, capsys):
     path = make(tmp_path)
     assert ftr.main([str(path)]) == 0
     text = capsys.readouterr().out
-    assert "limitante" in text and "record" in text and "1% low" in text
+    assert "limiting" in text and "record" in text and "1% low" in text
     assert ftr.main([str(path), "--json"]) == 0
     data = json.loads(capsys.readouterr().out)
     assert "stages" in data and data["frames"] == 10
@@ -165,7 +165,7 @@ def test_render_with_detail_keeps_stage_order_and_columns_aligned(tmp_path):
     assert names == [name for name in ftr.STAGES if name in names]
     assert "frontend_other" in names
     for line in stage_lines:
-        assert len(line[15:].split()) == 7, line  # media, p50, p99, bloq., util., folga p99, limitante
+        assert len(line[15:].split()) == 7, line  # mean, p50, p99, blocked, util., p99 slack, limiting
 
 
 def test_report_without_detail_has_no_front_end_rows(tmp_path):

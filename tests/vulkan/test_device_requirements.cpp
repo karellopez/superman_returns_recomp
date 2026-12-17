@@ -44,6 +44,6 @@ SR_TEST(game_layout_binds_the_constants_with_dynamic_offsets_inside_the_guarante
   caps.stage.storage_buffers = 35;caps.stage.sampled_images = 96;caps.stage.samplers = 32;caps.stage.descriptor_sets = 4;
   caps.layout = caps.stage;
   SR_CHECK(CheckDeviceRequirements({}, {}, GameBindingLayout(), caps).empty());
-  caps.layout.storage_buffers = 34;  // 3 dinâmicos + 32 de vertex buffers exigem 35
+  caps.layout.storage_buffers = 34;  // 3 dynamic + 32 vertex buffers need 35
   SR_CHECK(!CheckDeviceRequirements({}, {}, GameBindingLayout(), caps).empty());
 }

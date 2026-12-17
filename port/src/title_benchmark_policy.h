@@ -61,7 +61,7 @@ class Clock {
     switch (phase_) {
       case Phase::WaitingScene:
         if (scene_drawn) { phase_ = Phase::Warmup; scene_s_ = t_s; }
-        else if (t_s > scene_timeout_s_) Finish("a cena do título não apareceu");
+        else if (t_s > scene_timeout_s_) Finish("the title scene did not appear");
         break;
       case Phase::Warmup:
         if (!scene_drawn) { Finish(kInterrupted); break; }
@@ -89,7 +89,7 @@ class Clock {
 
  private:
   static constexpr const char* kInterrupted =
-      "a cena 3D foi interrompida (vídeo de demonstração ou carregamento)";
+      "the 3D scene was interrupted (attract video or loading)";
   void Finish(const char* reason) { phase_ = Phase::Done; valid_ = false; reason_ = reason; }
   double warmup_s_, measure_s_, scene_timeout_s_;
   double scene_s_ = 0, measure_s0_ = 0, last_s_ = 0;

@@ -1,9 +1,9 @@
-# Arquivos do jogo e ferramentas baixadas localmente
+# Game files and locally downloaded tools
 *.iso
 game/
 .tools/
 
-# Saida da recompilacao e da compilacao
+# Recompilation and build output
 port/generated/default/
 port/out/
 *.log

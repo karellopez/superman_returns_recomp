@@ -136,14 +136,14 @@ def analyze(frames, last=1100, budget_ms=1000.0 / 30.0):
 
 
 def render(result):
-    lines = [f"Quadros analisados: {result['frames']} (descartados por falta de estágio: {result['dropped']})"]
+    lines = [f"Frames analysed: {result['frames']} (dropped for a missing stage: {result['dropped']})"]
     interval = result["interval"]
     if interval:
-        lines.append(f"Intervalo médio {interval['mean_ms']:.1f} ms = {interval['mean_fps']:.1f} FPS"
-                     f" | 1% low {interval['low1_fps']:.1f} FPS | mínimo {interval['min_fps']:.1f} FPS")
-    lines.append(f"Orçamento por quadro: {result['budget_ms']:.1f} ms (tempos em ms)")
+        lines.append(f"Mean interval {interval['mean_ms']:.1f} ms = {interval['mean_fps']:.1f} FPS"
+                     f" | 1% low {interval['low1_fps']:.1f} FPS | minimum {interval['min_fps']:.1f} FPS")
+    lines.append(f"Budget per frame: {result['budget_ms']:.1f} ms (times in ms)")
     lines.append("")
-    lines.append(f"{'estágio':<15}{'média':>8}{'p50':>8}{'p99':>8}{'bloq.':>8}{'util.':>8}{'folga p99':>11}{'limitante':>11}")
+    lines.append(f"{'stage':<15}{'mean':>8}{'p50':>8}{'p99':>8}{'blocked':>8}{'util.':>8}{'p99 slack':>11}{'limiting':>11}")
     share = result["limiting_share"]
     for name in STAGES:
         stage = result["stages"].get(name)

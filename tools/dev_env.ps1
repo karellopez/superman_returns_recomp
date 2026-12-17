@@ -1,7 +1,7 @@
 # Dot-source: . .\tools\dev_env.ps1
-# Carrega o ambiente x64 do Visual Studio e o clang/cmake/ninja do projeto nesta sessão PowerShell,
-# para compilar e rodar os testes de tests/native e tests/vulkan. Só mexe em variáveis de ambiente
-# (as variáveis locais levam o prefixo srEnv para não colidir com as da sessão).
+# Loads the Visual Studio x64 environment and the project's clang/cmake/ninja into this PowerShell session,
+# to build and run the tests in tests/native and tests/vulkan. It only changes environment variables
+# (the local variables carry the prefix srEnv so they do not clash with the session's).
 $srEnvRoot = Split-Path $PSScriptRoot -Parent
 $srEnvVs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
 if (-not $srEnvVs) { throw 'Visual Studio Build Tools not found' }

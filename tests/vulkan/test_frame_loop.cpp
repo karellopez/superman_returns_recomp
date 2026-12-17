@@ -13,7 +13,7 @@ int image = 0;
 bool pass_open=false;
 std::mutex* probed = nullptr;
 std::vector<std::string> lock_states;
-// Outra thread só consegue travar o mutex quando a thread do teste não o segura.
+// Another thread can lock the mutex only while the test thread does not hold it.
 bool Held() {
   if (!probed) return false;
   bool acquired = false;
@@ -224,7 +224,7 @@ SR_TEST(game_draw_waits_and_acquires_outside_the_queue_mutex_and_submits_under_i
     image = i;
     SR_CHECK(f.loop.DrawGame(f.c, f.s, work, f.e) == FrameOutcome::kPresented);
   }
-  // O terceiro quadro reusa o slot 0: espera o fence, faz o retire do serial 1 sob lock e só então faz o acquire.
+  // The third frame reuses slot 0: it waits for the fence, retires serial 1 under the lock and only then acquires.
   SR_CHECK(lock_states == std::vector<std::string>({
       "wait:free", "acquire:free", "prepare:held", "submit:held", "present:held",
       "wait:free", "acquire:free", "prepare:held", "submit:held", "present:held",

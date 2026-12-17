@@ -60,7 +60,7 @@ $allFlags = @('cr_as_local', 'ctr_as_local', 'xer_as_local', 'reserved_as_local'
   'non_argument_as_local')
 
 foreach ($path in @($rexglue, $buildCmd, (Join-Path $game 'default.xex'))) {
-  if (-not (Test-Path -LiteralPath $path)) { throw "Missing $path (see README, Preparação no Windows)" }
+  if (-not (Test-Path -LiteralPath $path)) { throw "Missing $path (see the Windows setup in the upstream README)" }
 }
 if (Get-Process superman_returns -ErrorAction SilentlyContinue) {
   throw 'Close the running game first'

@@ -5,7 +5,7 @@
 #include <vector>
 using superman_returns::native::HashGuestRange;
 namespace {
-// Qualquer hash com seed serve: o helper precisa devolver exatamente o que o hash de uma cópia devolve.
+// Any seeded hash will do: the helper must return exactly what the hash of a copy returns.
 uint64_t Fnv(const void* data, size_t size, uint64_t seed) {
   uint64_t h = seed ^ 0xcbf29ce484222325ull;
   const auto* p = static_cast<const uint8_t*>(data);
@@ -69,7 +69,7 @@ SR_TEST(guest_hash_fails_on_inaccessible_partial_and_empty_ranges_without_touchi
   out = 0x1234;
   SR_CHECK(!HashGuestRange(pages + 4096, 1, 0, Fnv, out));
   SR_CHECK_EQ(out, uint64_t(0x1234));
-  SR_CHECK(!HashGuestRange(pages, 4097, 0, Fnv, out));  // o final da faixa cai na página inacessível
+  SR_CHECK(!HashGuestRange(pages, 4097, 0, Fnv, out));  // the end of the range falls on the inaccessible page
   SR_CHECK_EQ(out, uint64_t(0x1234));
   SR_CHECK(!HashGuestRange(nullptr, 1, 0, Fnv, out));
   SR_CHECK(!HashGuestRange(pages, 0, 0, Fnv, out));

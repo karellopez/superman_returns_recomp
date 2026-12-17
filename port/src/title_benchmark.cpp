@@ -107,11 +107,11 @@ SceneLatch scene_latch;
 
 std::string SettingsText(const std::string& gpu) {
   const auto flag = [](const char* name) { return rex::cvar::GetFlagByName(name); };
-  return "API " + flag("sr_native_api") + " | GPU " + (gpu.empty() ? "desconhecida" : gpu) +
-         " | janela " + flag("window_width") + "x" + flag("window_height") +
-         " | escala " + flag("sr_native_render_scale") + " | sombra " + flag("sr_native_shadow_quality") +
+  return "API " + flag("sr_native_api") + " | GPU " + (gpu.empty() ? "unknown" : gpu) +
+         " | window " + flag("window_width") + "x" + flag("window_height") +
+         " | scale " + flag("sr_native_render_scale") + " | shadow " + flag("sr_native_shadow_quality") +
          " | MSAA " + flag("sr_native_msaa_samples") + " | VSync " + flag("vsync") +
-         " | limite FPS " + flag("sr_native_fps_limit") + " | build " __DATE__ " " __TIME__;
+         " | FPS limit " + flag("sr_native_fps_limit") + " | build " __DATE__ " " __TIME__;
 }
 
 std::filesystem::path ResultDirectory() {

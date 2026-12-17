@@ -1,21 +1,21 @@
 ﻿<#
-Apaga arquivos gerados que podem ser recriados: logs e screenshots, caches e builds de teste avulsos.
-Por padrão só MOSTRA o que apagaria (simulação). Para apagar de verdade, passe -Apply.
+Deletes generated files that can be made again: logs and screenshots, caches and loose test builds.
+By default it only SHOWS what it would delete (dry run). To really delete, pass -Apply.
 
-Grupos (sem nenhum, usa os três):
-  -Logs        arquivos .log, .png e bench_* de logs\, first_run.log, os .log de port\out\build\*\logs
-               e os dumps de quadro logs\vk_dump*
-  -Caches      __pycache__ de tools\ e tests\, .pytest_cache, launcher\bin|obj e tests\launcher\bin|obj
+Groups (with none given, all three are used):
+  -Logs        .log, .png and bench_* files in logs\, first_run.log, the .log files in port\out\build\*\logs
+               and the frame dumps logs\vk_dump*
+  -Caches      __pycache__ in tools\ and tests\, .pytest_cache, launcher\bin|obj and tests\launcher\bin|obj
   -TestBuilds  build\tests-native, build\tests-vulkan, build\vulkan-game, build\vulkan-main
 
-Nunca toca em: .tools\, game\, artifacts\, build\vulkan-m2, build\vulkan-m3-runtime (o tradutor de shaders e o
-cache do Vulkan em desenvolvimento), no executável do jogo (port\out\build\*), em logs\bench_results.csv, em
-port\logs (guarda a imagem decodificada do jogo) nem nas pastas de dumps de shaders de logs\ (native_shaders,
-rt_corpus*, rt_shaders*, runtime_shaders): tudo isso é ENTRADA do tools\shaders\build_corpus.ps1.
+Never touches: .tools\, game\, artifacts\, build\vulkan-m2, build\vulkan-m3-runtime (the shader translator and the
+Vulkan cache under development), the game executable (port\out\build\*), logs\bench_results.csv,
+port\logs (it keeps the decoded game image) or the shader dump folders in logs\ (native_shaders,
+rt_corpus*, rt_shaders*, runtime_shaders): all of these are INPUT of tools\shaders\build_corpus.ps1.
 
-Uso:
-  powershell -File tools\clean.ps1                  # simulação, todos os grupos
-  powershell -File tools\clean.ps1 -Logs -Apply     # apaga só logs e screenshots
+Usage:
+  powershell -File tools\clean.ps1                  # dry run, all groups
+  powershell -File tools\clean.ps1 -Logs -Apply     # deletes only logs and screenshots
 #>
 param(
   [switch]$Apply,
@@ -27,7 +27,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 if (-not ($Logs -or $Caches -or $TestBuilds)) { $Logs = $Caches = $TestBuilds = $true }
 
-# Caminhos que esta ferramenta jamais apaga (nem o que os contém).
+# Paths this tool never deletes (nor anything that contains them).
 $protected = @('.tools', 'game', 'artifacts', 'build\vulkan-m2', 'build\vulkan-m3-runtime', 'port\logs',
                'logs\native_shaders', 'logs\rt_corpus', 'logs\rt_corpus3', 'logs\rt_shaders', 'logs\rt_shaders2',
                'logs\runtime_shaders') |
@@ -61,7 +61,7 @@ function Add-Target([string]$group, [string]$path) {
 }
 
 if ($Logs) {
-  # Só o que é claramente descartável; qualquer outra pasta de logs\ fica como está.
+  # Only what is clearly disposable; any other folder in logs\ stays as it is.
   if (Test-Path "$root\logs") {
     Get-ChildItem "$root\logs" -File -Force |
       Where-Object { $_.Extension -in '.log', '.png' -or $_.Name -like 'bench_*' } |
@@ -91,31 +91,31 @@ if ($TestBuilds) {
 }
 
 if ($Apply -and (Get-Process superman_returns -ErrorAction SilentlyContinue)) {
-  throw 'O jogo está aberto (superman_returns.exe): feche-o antes de apagar.'
+  throw 'The game is running (superman_returns.exe): close it before deleting.'
 }
 
 foreach ($t in $targets) { $t | Add-Member -NotePropertyName Bytes -NotePropertyValue (Get-PathSize $t.Path) }
 $mb = { param($b) '{0,9:N1} MB' -f ($b / 1MB) }
 
-if (-not $targets.Count) { Write-Output 'Nada para limpar.'; return }
+if (-not $targets.Count) { Write-Output 'Nothing to clean.'; return }
 $total = 0
 foreach ($g in $targets | Group-Object Group) {
   $bytes = ($g.Group | Measure-Object Bytes -Sum).Sum
   $total += $bytes
-  Write-Output ("[{0}] {1} itens, {2}" -f $g.Name, $g.Count, (& $mb $bytes).Trim())
-  # Poucos itens: lista cada um. Muitos (logs e screenshots): só os 8 maiores.
+  Write-Output ("[{0}] {1} items, {2}" -f $g.Name, $g.Count, (& $mb $bytes).Trim())
+  # Few items: list each one. Many (logs and screenshots): only the 8 largest.
   $list = if ($g.Count -le 12) { $g.Group } else { $g.Group | Sort-Object Bytes -Descending | Select-Object -First 8 }
   foreach ($t in $list) { Write-Output ("  {0}  {1}" -f (& $mb $t.Bytes), $t.Path.Substring($root.Length + 1)) }
-  if ($g.Count -gt 12) { Write-Output ("  ... e mais {0} itens menores" -f ($g.Count - 8)) }
+  if ($g.Count -gt 12) { Write-Output ("  ... and {0} more smaller items" -f ($g.Count - 8)) }
 }
 Write-Output ("Total: {0}" -f (& $mb $total).Trim())
 
 if (-not $Apply) {
-  Write-Output 'Simulação: nada foi apagado. Rode com -Apply para apagar.'
+  Write-Output 'Dry run: nothing was deleted. Run with -Apply to delete.'
   return
 }
 foreach ($t in $targets) {
-  if (Test-Protected $t.Path) { throw "Recusado (protegido): $($t.Path)" }
+  if (Test-Protected $t.Path) { throw "Refused (protected): $($t.Path)" }
   Remove-Item -LiteralPath $t.Path -Recurse -Force
 }
-Write-Output ("Apagado: {0}" -f (& $mb $total).Trim())
+Write-Output ("Deleted: {0}" -f (& $mb $total).Trim())
