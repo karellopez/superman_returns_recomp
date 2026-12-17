@@ -15,7 +15,8 @@ float2 OutputSize() { return float2(asfloat(Shared[66]), asfloat(Shared[67])); }
 
 // BILINEAR upscale (render scale below 100 %, taps = 1) and the downscale of supersampling (above 100 %): taps x taps
 // bilinear reads spread evenly over the source pixels that this output pixel covers, averaged (a box filter over the
-// pixel's footprint; at 200 % the four reads hit the centres of the 2x2 source pixels exactly).
+// pixel's footprint, a little widened by the bilinear reads; upscale.cpp asks for 3 x 3 reads at 125 % and 150 %,
+// 4 x 4 at 200 %).
 float4 PSResample(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {
   const uint taps = Shared[68];
   if (taps <= 1) return g_Source.SampleLevel(g_Linear, uv, 0.0);
