@@ -199,7 +199,11 @@ bool GameRenderer::Draw(const guest::DrawPacket& draw,VkCommandBuffer command,Er
   if(hide_costume_cape && hide_costume_cape(draw.vertex_shader->hash)) {e={};return true;}
   auto vs=shaders_(*draw.vertex_shader);shaders::ShaderResult ps{shaders::ShaderPoll::ready,{},{}};
   if(draw.pixel_shader) ps=shaders_(*draw.pixel_shader);
-  if(vs.status==shaders::ShaderPoll::failed || ps.status==shaders::ShaderPoll::failed) {e={"Game shader",VK_ERROR_INITIALIZATION_FAILED,vs.status==shaders::ShaderPoll::failed?vs.diagnostic:ps.diagnostic};return false;}
+  if(vs.status==shaders::ShaderPoll::failed || ps.status==shaders::ShaderPoll::failed) {
+    // Diagnostic: drop only this draw (its uploads above are consumed, as for a cut draw).
+    if(SkipFailedShaderDraws()) {++stats_.skipped_failed_shader;e={};return true;}
+    e={"Game shader",VK_ERROR_INITIALIZATION_FAILED,vs.status==shaders::ShaderPoll::failed?vs.diagnostic:ps.diagnostic};return false;
+  }
   if(vs.status==shaders::ShaderPoll::pending || ps.status==shaders::ShaderPoll::pending) {++stats_.pending;e={"Game shader",VK_NOT_READY,"Captured shader compilation pending"};return false;}
   if(!vs.artifact || (draw.pixel_shader && !ps.artifact)) return Fail(e,"Ready shader has no owned artifact");
   lap(RecordProfile::kUploads);

@@ -7,6 +7,7 @@
 #include "../guest/texture_capture.h"
 #include "../guest/texture_storage_identity.h"
 #include "../../title_benchmark_policy.h"
+#include <cstdlib>
 #include <functional>
 #include <atomic>
 #include <chrono>
@@ -14,7 +15,14 @@ namespace superman_returns::graphics::vulkan {
 using ShaderLookup=std::function<shaders::ShaderResult(const guest::ShaderCapture&)>;
 using TextureDecoder=std::function<bool(const guest::TextureCapture&,guest::LinearTexture&,std::string&)>;
 // alias_violations: draws that found alias work on an already open pass (SR_VULKAN_CHECK_ALIASES=1 only).
-struct GameRenderStats {uint64_t draws=0,pending=0,failed=0,clears=0,alias_violations=0,texture_storage_reuses=0;};
+struct GameRenderStats {uint64_t draws=0,pending=0,failed=0,clears=0,alias_violations=0,texture_storage_reuses=0,skipped_failed_shader=0;};
+// SR_VULKAN_SKIP_FAILED_SHADERS=1 (diagnostic, e.g. to collect every shader a
+// scene needs in one run): a draw whose shader failed to compile is dropped
+// instead of stopping the renderer.
+inline bool SkipFailedShaderDraws() {
+  static const bool skip=[] {const char* v=std::getenv("SR_VULKAN_SKIP_FAILED_SHADERS");return v && v[0]=='1';}();
+  return skip;
+}
 // SR_VULKAN_PROFILE=1: CPU time of each recording phase, summed until read.
 struct RecordProfile {
   enum Phase {kUploads,kTargets,kTextures,kBindings,kDescriptors,kPipeline,kCommands,kResolves,kClears,kCount};

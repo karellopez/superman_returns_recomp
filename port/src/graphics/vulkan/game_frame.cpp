@@ -126,7 +126,7 @@ bool GameFrame::WaitShaders(const std::vector<guest::RenderPacket>& packets,Erro
   auto next_log=std::chrono::steady_clock::now();
   for(;;) {
     bool ready=true;
-    for(auto& capture:captures) {auto result=shaders_(*capture);if(result.status==shaders::ShaderPoll::failed) {e={"Game shader",VK_ERROR_INITIALIZATION_FAILED,result.diagnostic};return false;}ready&=result.status==shaders::ShaderPoll::ready;}
+    for(auto& capture:captures) {auto result=shaders_(*capture);if(result.status==shaders::ShaderPoll::failed) {if(SkipFailedShaderDraws()) continue;e={"Game shader",VK_ERROR_INITIALIZATION_FAILED,result.diagnostic};return false;}ready&=result.status==shaders::ShaderPoll::ready;}
     if(ready) return true;
     if(compilation_progress) compilation_progress();
     if(std::chrono::steady_clock::now()>=next_log) {c_.Log("Preparing native Vulkan frame: waiting for "+std::to_string(captures.size())+" owned shader containers");next_log=std::chrono::steady_clock::now()+std::chrono::seconds(5);}
@@ -286,7 +286,7 @@ bool GameFrame::RecordFrame(std::vector<guest::RenderPacket>& packets_,const gue
     }
   }
   if(serial_==1 || serial_%120==0 || ms(started,finished)>100) {
-    auto stats=renderer_.Stats();c_.Log("Submitted native Vulkan frame="+std::to_string(serial_)+", draws="+std::to_string(stats.draws)+", pending="+std::to_string(stats.pending)+", failed="+std::to_string(stats.failed)+", shaders_ms="+std::to_string(ms(started,shaders_ready))+", fence_ms="+std::to_string(ms(shaders_ready,fence_ready))+", queue_ms="+std::to_string(ms(submit_started,queue_ready))+", record_submit_ms="+std::to_string(ms(record_started,submit_started)+ms(queue_ready,finished))+", packets="+std::to_string(packets_.size())+", live_buffers="+std::to_string(LiveMemory().buffers.load())+", live_mb="+std::to_string((LiveMemory().buffer_bytes.load()+LiveMemory().image_bytes.load())>>20));
+    auto stats=renderer_.Stats();c_.Log("Submitted native Vulkan frame="+std::to_string(serial_)+", draws="+std::to_string(stats.draws)+", pending="+std::to_string(stats.pending)+", failed="+std::to_string(stats.failed)+(stats.skipped_failed_shader?", skipped_failed_shader="+std::to_string(stats.skipped_failed_shader):std::string())+", shaders_ms="+std::to_string(ms(started,shaders_ready))+", fence_ms="+std::to_string(ms(shaders_ready,fence_ready))+", queue_ms="+std::to_string(ms(submit_started,queue_ready))+", record_submit_ms="+std::to_string(ms(record_started,submit_started)+ms(queue_ready,finished))+", packets="+std::to_string(packets_.size())+", live_buffers="+std::to_string(LiveMemory().buffers.load())+", live_mb="+std::to_string((LiveMemory().buffer_bytes.load()+LiveMemory().image_bytes.load())>>20));
   }
   packets_.clear();return true;
 }
