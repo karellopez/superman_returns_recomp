@@ -32,11 +32,32 @@
 #include <mutex>
 #include <optional>
 #include <chrono>
+#include <cstdlib>
 #include <thread>
 namespace superman_returns::graphics::vulkan {
 namespace {
 // sr_aspect=16:10: the guest frontbuffer is 1280x800; output sizes and the presenter keep that shape.
 bool WideAspect() {return aspect::Wide();}
+// No FPS limit: a new picture is presented at once, but the same picture is shown
+// again at most SR_VULKAN_REPEAT_HZ times a second (default 120 on Linux, 0 on Windows;
+// 0 = no limit, the previous behaviour). A repeat changes nothing on screen; without
+// this limit the Deck logged 170-9,400 repeats a second with VSync off: CPU, GPU and
+// compositor work for pictures that show nothing new.
+uint32_t RepeatLimitHz() {
+#if defined(_WIN32)
+  constexpr uint32_t kDefault=0;
+#else
+  constexpr uint32_t kDefault=120;
+#endif
+  static const uint32_t hz=[] {
+    const char* value=std::getenv("SR_VULKAN_REPEAT_HZ");
+    if(!value || !*value) return kDefault;
+    char* end=nullptr;const unsigned long parsed=std::strtoul(value,&end,10);
+    if(end==value || *end) {REXLOG_WARN("native Vulkan: invalid SR_VULKAN_REPEAT_HZ; using the default");return kDefault;}
+    return uint32_t(std::min<unsigned long>(parsed,1000));
+  }();
+  return hz;
+}
 void Report(const Error& e) {REXLOG_ERROR("native Vulkan: {}: {} (VkResult {})",e.operation,e.message,int(e.result));}
 // The backend selected by SDL owns the platform window. The context only owns
 // the VkSurfaceKHR created from those handles.
@@ -383,6 +404,8 @@ protected:
     const uint32_t consumed_fps=ParsePresentationTarget(rex::cvar::GetFlagByName("sr_native_fps_limit"));
     const auto graphics_request=SharedGraphicsOptions()->Snapshot();
     timing_.Wait(consumed_fps);
+    if(!consumed_fps && RepeatLimitHz() && last_present_time_.time_since_epoch().count())
+      WaitForNewOutputOrRepeatSlot(std::chrono::nanoseconds(1000000000ull/RepeatLimitHz()));
     uint32_t index;GuestOutputProperties properties{};auto consumer=ConsumeGuestOutput(index,&properties,nullptr);Mailbox source;if(index!=UINT32_MAX) source=mailbox_[index];consumer.unlock();
     const bool pending=bool(pending_original_.image);
     if(pending) {source=pending_original_;properties.display_aspect_ratio_x=pending_aspect_x_;properties.display_aspect_ratio_y=pending_aspect_y_;}
@@ -415,6 +438,7 @@ protected:
       const bool accepted=result==VK_SUCCESS || result==VK_SUBOPTIMAL_KHR;
       const char* kind=generated?"generated":(source.source_serial!=last_presented_source_?"real":"repeat");
       timing_.Record("vulkan",source.source_serial,kind,begin,end,result,accepted);
+      if(accepted) last_present_time_=std::chrono::steady_clock::now();
       if(accepted && !generated) {
         last_presented_source_=source.source_serial;
         PublishGraphicsReport(graphics_request,source.image,consumed_fps);
@@ -465,6 +489,20 @@ protected:
     Report(e);return e.result==VK_ERROR_DEVICE_LOST?PaintResult::kGpuLostResponsible:PaintResult::kNotPresented;
   }
 private:
+  // Returns when a picture newer than the last presented one is in the mailbox, an
+  // original is pending (frame generation), or `period` has passed since the last present.
+  void WaitForNewOutputOrRepeatSlot(std::chrono::nanoseconds period) {
+    const auto until=last_present_time_+period;
+    while(std::chrono::steady_clock::now()<until) {
+      if(pending_original_.image) return;
+      uint32_t index;
+      {
+        auto consumer=ConsumeGuestOutput(index,nullptr,nullptr);
+        if(index!=UINT32_MAX && mailbox_[index].source_serial!=last_presented_source_) return;
+      }
+      std::this_thread::sleep_for(std::min<std::chrono::nanoseconds>(until-std::chrono::steady_clock::now(),std::chrono::microseconds(500)));
+    }
+  }
   void PublishGraphicsReport(const GraphicsOptionsSnapshot& request,const std::shared_ptr<TextureResource>& image,uint32_t consumed_fps) {
     if(!image || !host_->graphics_epoch) return;
     GraphicsBackendReport report;report.request_revision=request.request_revision;report.frame=++graphics_report_frame_;
@@ -502,6 +540,7 @@ private:
   std::shared_ptr<Host> host_;std::array<Mailbox,kGuestOutputMailboxSize> mailbox_;std::once_flag async_started_;
   FrameGenerationPolicy generation_policy_;
   PresentationTiming timing_;uint64_t last_presented_source_=0,graphics_report_frame_=0;
+  std::chrono::steady_clock::time_point last_present_time_{};
   Mailbox pending_original_;uint32_t pending_aspect_x_=1280,pending_aspect_y_=720;
 #if SR_HAS_LSFG
   std::unique_ptr<FrameGenerationSession> generation_;
