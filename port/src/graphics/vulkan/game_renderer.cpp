@@ -137,9 +137,19 @@ void GameRenderer::MapCentredUi(const guest::DrawPacket& draw,VkViewport& viewpo
   // A viewport below the guest rows is already laid out for the full target (the engine's 16:10 cameras).
   if(!screen && viewport.y+viewport.height>centred_guest_rows_+0.5f) return;
   if(scene_phase) {fill();return;}
+  // A pass after the scene filter that reads a copy of the full 16:10 picture (post effects: colour grading, glow,
+  // speed blur, tints) is a full-screen pass over that picture: it covers all rows, like the scene filter.
+  if(screen_copy_fill_ && SamplesScreenCopy(draw)) {fill();return;}
   const float offset=(centred_target_rows_-centred_guest_rows_)*0.5f;
   viewport.y+=offset;
   top=std::max(top,0)+int32_t(offset);bottom=std::min(bottom+int32_t(offset),int32_t(offset+centred_guest_rows_));
+}
+bool GameRenderer::SamplesScreenCopy(const guest::DrawPacket& draw) const {
+  for(uint32_t slot=0;slot<32;++slot) if((draw.texture_fetch[slot][0]&3)==2) {
+    auto found=resolved_latest_.find(ResolvedPhysicalBase(draw.texture_fetch[slot]));
+    if(found!=resolved_latest_.end() && found->second.screen) return true;
+  }
+  return false;
 }
 // A frame without the 3D scene (loading screens, menus) or with a video draws only its 16:9 2D layer that counts:
 // the rows above and below it are black, whatever the guest cleared them to or the scene filter left there.
@@ -191,6 +201,8 @@ bool GameRenderer::Record(const guest::RenderPacket& packet,VkCommandBuffer comm
       } else if(!RecordColorResolve(c_,command,plan,targets_,resources_,state_,e)) return false;
       if(!plan.empty) {
         auto& latest=resolved_latest_[plan.physical_base];latest.image=resources_.Texture(plan.destination,e);if(!latest.image) return false;
+        // sr_aspect=16:10: a copy of a whole 800-row surface into a 1280x720 texture (render_packet.cpp).
+        latest.screen=resolve->grow_destination && latest.image->extent.height==uint32_t(centred_target_rows_);
         if(dumping_ && !DumpImageNow(command,"p"+std::to_string(dump_packet_-1)+"_resolve_"+Hex(plan.physical_base),latest.image->handle,latest.image->format,{latest.image->extent.width,latest.image->extent.height,1},VK_IMAGE_ASPECT_COLOR_BIT,false,e)) return false;
         latest.raw=raw_id?resources_.Texture(raw_id,e):nullptr;if(raw_id && !latest.raw) return false;
         if(resolve->has_copy_draw) latest.swap=resolve->copy_dest_swap;

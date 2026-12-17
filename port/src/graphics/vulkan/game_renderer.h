@@ -101,7 +101,7 @@ private:
   DepthResolver depth_resolver_;bool depth_ready_=false;
   AliasOptions alias_options_;
   std::map<guest::ResourceId,std::vector<uint8_t>> cpu_buffers_;
-  struct ResolvedBinding {std::shared_ptr<TextureResource> image,raw;bool swap=false;uint64_t generation=0;};
+  struct ResolvedBinding {std::shared_ptr<TextureResource> image,raw;bool swap=false;uint64_t generation=0;bool screen=false;};
   std::map<uint32_t,ResolvedBinding> resolved_latest_;
   // View of a resolved image: rebuilt only when the image or swizzle changes.
   // Resolves update the image in place, so a new generation needs no new view
@@ -121,6 +121,10 @@ private:
   superman_returns::benchmark::UiCut ui_cut_;std::function<void(bool)> ui_cut_report_;
   float centred_guest_rows_=0,centred_target_rows_=0;size_t packet_index_=0,scene_filter_packet_=SIZE_MAX;
   void MapCentredUi(const guest::DrawPacket&,VkViewport&,int32_t& top,int32_t& bottom) const;
+  bool SamplesScreenCopy(const guest::DrawPacket&) const;
+  // Full-screen passes after the scene filter that read a 16:10 screen copy cover all rows (switch
+  // SR_ASPECT_SCREEN_COPY_FILL=0 = the earlier behaviour: centred like the 2D layer).
+  bool screen_copy_fill_=[] {const char* v=std::getenv("SR_ASPECT_SCREEN_COPY_FILL");return !(v && v[0]=='0');}();
   bool black_bars_=false;std::vector<VkFramebuffer> bars_cleared_;  // grown targets whose bars this frame cleared
   void ClearCentredBars(VkCommandBuffer,const TargetPass&);
   GameRenderStats stats_;
