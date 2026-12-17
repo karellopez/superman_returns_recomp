@@ -2,6 +2,7 @@
 #include <cstring>
 #include <array>
 #include <algorithm>
+#include <atomic>
 namespace superman_returns::graphics::vulkan {
 guest::ResourceId TextureResourceId(std::span<const uint32_t,6> words) {
   // IDs identify immutable fetch views, not an API's global descriptor index.
@@ -96,6 +97,8 @@ bool BuildBindings(const guest::DrawPacket& draw,std::byte* block,DrawBindings& 
   WriteShaderTextureTable(std::span<const TextureBindingRequest>(requests.data(),request_count),out,shared);
   error={};return true;
 }
+namespace {std::atomic<int> anisotropy_override{-1};}
+void SetAnisotropyOverride(int value) {anisotropy_override.store(value<1?-1:std::min(value,16));}
 bool PlanSampler(std::span<const uint32_t,6> fetch,const VkPhysicalDeviceFeatures& features,
                  const VkPhysicalDeviceLimits& limits,bool mirror_clamp,VkSamplerCreateInfo& out,Error& e) {
   VkSamplerCreateInfo next{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
@@ -112,15 +115,23 @@ bool PlanSampler(std::span<const uint32_t,6> fetch,const VkPhysicalDeviceFeature
     return true;
   };
   if(!address((fetch[0]>>10)&7,next.addressModeU) || !address((fetch[0]>>13)&7,next.addressModeV) || !address((fetch[0]>>16)&7,next.addressModeW)) return false;
-  next.magFilter=((fetch[3]>>19)&3)==1?VK_FILTER_LINEAR:VK_FILTER_NEAREST;
-  next.minFilter=((fetch[3]>>21)&3)==1?VK_FILTER_LINEAR:VK_FILTER_NEAREST;
+  const bool mag_linear=((fetch[3]>>19)&3)==1,min_linear=((fetch[3]>>21)&3)==1;
+  next.magFilter=mag_linear?VK_FILTER_LINEAR:VK_FILTER_NEAREST;
+  next.minFilter=min_linear?VK_FILTER_LINEAR:VK_FILTER_NEAREST;
   next.mipmapMode=((fetch[3]>>23)&3)==1?VK_SAMPLER_MIPMAP_MODE_LINEAR:VK_SAMPLER_MIPMAP_MODE_NEAREST;
   uint32_t aniso=(fetch[3]>>25)&7;
-  if(aniso>1) {
+  uint32_t max_aniso=aniso>1?std::min(16u,1u<<(aniso-1)):1u;
+  // The anisotropic filtering option overrides filtered textures; point-sampled lookups stay point-sampled.
+  const int setting=anisotropy_override.load(std::memory_order_relaxed);
+  if(setting>=1 && (min_linear || mag_linear || aniso>1)) max_aniso=uint32_t(setting);
+  if(max_aniso>1) {
     if(!features.samplerAnisotropy || limits.maxSamplerAnisotropy<1) {
       e={"Sampler",VK_ERROR_FEATURE_NOT_PRESENT,"Guest sampler needs enabled anisotropy"};return false;
     }
-    next.anisotropyEnable=VK_TRUE;next.maxAnisotropy=std::min(float(std::min(16u,1u<<(aniso-1))),limits.maxSamplerAnisotropy);
+    next.anisotropyEnable=VK_TRUE;next.maxAnisotropy=std::min(float(max_aniso),limits.maxSamplerAnisotropy);
+    next.magFilter=next.minFilter=VK_FILTER_LINEAR;next.mipmapMode=VK_SAMPLER_MIPMAP_MODE_LINEAR;
+  } else if(aniso>1) {
+    // The game asked for anisotropy and the option turned it off: trilinear.
     next.magFilter=next.minFilter=VK_FILTER_LINEAR;next.mipmapMode=VK_SAMPLER_MIPMAP_MODE_LINEAR;
   }
   // Match the reference's original-scale sampler. Fetch LOD bias is emitted

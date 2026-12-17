@@ -237,7 +237,11 @@ bool Context::OpenDevice(VkSurfaceKHR owned, std::string_view uuid, Error &e,
   }
   VkDeviceCreateInfo ci{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
   VkPhysicalDeviceDescriptorIndexingFeatures indexing{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_FEATURES};
-  VkPhysicalDeviceFeatures global_core=requested_features?*requested_features:VkPhysicalDeviceFeatures{};
+  // Anisotropic filtering is optional: requested only where the device has it (samplers check enabled_features).
+  VkPhysicalDeviceFeatures core=requested_features?*requested_features:VkPhysicalDeviceFeatures{};
+  if(core.samplerAnisotropy) {VkPhysicalDeviceFeatures supported{};f.vkGetPhysicalDeviceFeatures(physical,&supported);core.samplerAnisotropy=supported.samplerAnisotropy;}
+  if(requested_features) requested_features=&core;
+  VkPhysicalDeviceFeatures global_core=core;
   if(request_global_descriptors) {
     std::vector<VkExtensionProperties> available;
     if(!Query<VkExtensionProperties>([&](auto* count,auto* values) {return f.vkEnumerateDeviceExtensionProperties(physical,nullptr,count,values);},available,"Global descriptor extensions",e))return false;

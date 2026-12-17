@@ -36,6 +36,9 @@ bool RemapTextureBindings(std::span<const TextureBindingRequest>,DrawBindings&,E
 // immutable slice by the caller. Shared metadata is always rebuilt.
 // volume_slots: stacked 2D slots whose bound image is a 3D resolve volume; they use the 3D descriptors.
 bool BuildBindings(const guest::DrawPacket&,std::byte* block,DrawBindings& bindings,Error&,uint32_t copy_banks=3,uint32_t volume_slots=0);
+// sr_native_anisotropic_filtering for every sampler planned afterwards: -1 = the game's own setting, 1 = off,
+// 2..16 = that maximum for filtered textures (as the D3D12 renderer). Set once before rendering starts.
+void SetAnisotropyOverride(int value);
 bool PlanSampler(std::span<const uint32_t,6>,const VkPhysicalDeviceFeatures&,
                  const VkPhysicalDeviceLimits&,bool mirror_clamp,
                  VkSamplerCreateInfo&,Error&);

@@ -115,6 +115,8 @@ struct Host {
     const auto surface = CreateWindowSurface(context, window, e);
     if (!surface) return false;
     VkPhysicalDeviceFeatures features{};features.shaderSampledImageArrayDynamicIndexing=features.shaderStorageBufferArrayDynamicIndexing=features.independentBlend=features.shaderClipDistance=features.shaderCullDistance=features.robustBufferAccess=VK_TRUE;
+    // Guest samplers and sr_native_anisotropic_filtering use anisotropy where the device offers it.
+    features.samplerAnisotropy=VK_TRUE;
     if(!context.OpenDevice(surface,config.gpu_uuid,e,&features,true,config.frame_generation.enabled,config.global_resources)) return false;
     if(!(context.selected.queues[context.graphics_family].flags&VK_QUEUE_COMPUTE_BIT)) {e={"Game queue",VK_ERROR_FEATURE_NOT_PRESENT,"Graphics queue must also support compute resolves"};return false;}
     config.shaders.compiler_workers=2;config.shaders.abi=config.global_resources?shaders::ShaderAbi::kGlobal:shaders::ShaderAbi::kPortable;
@@ -146,10 +148,12 @@ struct Host {
     resources=std::make_unique<ResourceStore>(context);compositor=std::make_unique<FrontbufferCompositor>(context);immediate=std::make_unique<ImmediateRenderer>(context);
     const bool cache_enabled=rex::cvar::Query<bool>("sr_native_pipeline_cache");
     if(!game->Initialize(cache_enabled?config.driver_cache:std::filesystem::path{},e,config.global_resources) || !compositor->Initialize(e) || !immediate->Initialize(e)) return false;
-    // sr_native_fxaa, read at start as the D3D12 renderer does.
-    const bool fxaa=rex::cvar::Query<bool>("sr_native_fxaa");
+    // The graphics options the D3D12 renderer reads at start: FXAA and the anisotropic filtering override.
+    const bool fxaa=rex::cvar::Query<bool>("sr_native_fxaa");const int anisotropy=rex::cvar::Query<int32_t>("sr_native_anisotropic_filtering");
+    SetAnisotropyOverride(anisotropy);
     if(fxaa && !game->Renderer().EnableFxaa(e)) return false;
-    REXLOG_INFO("native Vulkan: FXAA {}",fxaa?"on":"off");
+    REXLOG_INFO("native Vulkan: FXAA {}, anisotropic filtering {} (device anisotropy {})",fxaa?"on":"off",anisotropy,
+                context.enabled_features.samplerAnisotropy?"enabled":"unavailable");
     REXLOG_INFO("native Vulkan: pipeline cache={} descriptions={} prewarm={}",cache_enabled,
         cache_enabled?config.driver_cache.string()+(config.global_resources?".global.descriptions":".descriptions"):std::string("disabled"),cache_enabled);
     if(cache_enabled) {
