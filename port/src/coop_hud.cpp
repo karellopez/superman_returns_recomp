@@ -1,4 +1,5 @@
 #include "coop_hud.h"
+#include "aspect_mode.h"
 #include "coop_hud_packet.h"
 #include "coop_second_camera.h"
 #include "coop_split_render.h"
@@ -210,5 +211,7 @@ REX_HOOK_RAW(sub_8230EC00) {
 }
 REX_HOOK_RAW(sub_827759C0) {
   __imp__sub_827759C0(ctx,base);
+  // sr_aspect=16:10: views drawn in the 16:9 2D layer keep the 16:9 aspect (aspect_mode.h).
+  ctx.f1.f64=superman_returns::aspect::LayerAspect(ctx.f1.f64,uint32_t(ctx.lr));
   if(map_aspect && ctx.lr==0x8230EC70){ctx.f1.f64=8.0/9.0;aspect_applied=true;}
 }

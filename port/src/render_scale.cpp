@@ -19,6 +19,7 @@
 #include <rex/logging.h>
 
 #include "generated/default/superman_returns_init.h"
+#include "aspect_mode.h"
 #include "sr_settings.h"
 #include "render_scale_policy.h"
 
@@ -44,6 +45,7 @@ uint32_t Scale(uint32_t size, int32_t percent) {
 // hold the real video mode). The engine sizes its EDRAM render targets from
 // these fields, not from the back buffer.
 void SrScaleEngineRenderSize(PPCRegister& r31) {
+  superman_returns::aspect::ApplyDeviceSize(rex::system::kernel_state()->memory()->virtual_membase(), r31.u32);
   const bool native = rex::cvar::Query<std::string>("sr_renderer") == "native";
   const int32_t percent = superman_returns::render_scale::GuestPercent(
       REXCVAR_GET(sr_render_scale), native);

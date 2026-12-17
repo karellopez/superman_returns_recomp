@@ -95,6 +95,7 @@ set(SUPERMANRETURNS_SOURCES
     src/guest_physical_allocation.cpp
     src/renderdoc_capture.cpp
     src/render_scale.cpp
+    src/aspect_mode.cpp
     src/graphics/single_instance_motion_hooks.cpp
     src/lsfg_settings.cpp
 )
