@@ -122,9 +122,11 @@ private:
   float centred_guest_rows_=0,centred_target_rows_=0;size_t packet_index_=0,scene_filter_packet_=SIZE_MAX;
   void MapCentredUi(const guest::DrawPacket&,VkViewport&,int32_t& top,int32_t& bottom) const;
   bool SamplesScreenCopy(const guest::DrawPacket&) const;
-  // Full-screen passes after the scene filter that read a 16:10 screen copy cover all rows (switch
-  // SR_ASPECT_SCREEN_COPY_FILL=0 = the earlier behaviour: centred like the 2D layer).
-  bool screen_copy_fill_=[] {const char* v=std::getenv("SR_ASPECT_SCREEN_COPY_FILL");return !(v && v[0]=='0');}();
+  bool CoversGuestScreen(const guest::DrawPacket&,float width) const;
+  // Full-screen passes after the scene filter (over a 16:10 screen copy, or 2D quads over the whole screen while the
+  // 3D scene is behind) cover all rows (switch SR_ASPECT_FULL_SCREEN_FILL=0 = the earlier behaviour: centred like
+  // the rest of the 2D layer).
+  bool full_screen_fill_=[] {const char* v=std::getenv("SR_ASPECT_FULL_SCREEN_FILL");return !(v && v[0]=='0');}();
   bool black_bars_=false;std::vector<VkFramebuffer> bars_cleared_;  // grown targets whose bars this frame cleared
   void ClearCentredBars(VkCommandBuffer,const TargetPass&);
   GameRenderStats stats_;

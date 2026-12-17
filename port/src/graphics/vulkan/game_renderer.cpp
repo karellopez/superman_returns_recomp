@@ -138,11 +138,27 @@ void GameRenderer::MapCentredUi(const guest::DrawPacket& draw,VkViewport& viewpo
   if(!screen && viewport.y+viewport.height>centred_guest_rows_+0.5f) return;
   if(scene_phase) {fill();return;}
   // A pass after the scene filter that reads a copy of the full 16:10 picture (post effects: colour grading, glow,
-  // speed blur, tints) is a full-screen pass over that picture: it covers all rows, like the scene filter.
-  if(screen_copy_fill_ && SamplesScreenCopy(draw)) {fill();return;}
+  // speed blur, tints) is a full-screen pass over that picture: it covers all rows, like the scene filter. So does
+  // a 2D quad over the whole 16:9 screen drawn over the 3D scene (fades, flashes, the pause menu's darkening).
+  if(full_screen_fill_ && (SamplesScreenCopy(draw) || (scene_filter_packet_!=SIZE_MAX && CoversGuestScreen(draw,float(target.geometry.width))))) {fill();return;}
   const float offset=(centred_target_rows_-centred_guest_rows_)*0.5f;
   viewport.y+=offset;
   top=std::max(top,0)+int32_t(offset);bottom=std::min(bottom+int32_t(offset),int32_t(offset+centred_guest_rows_));
+}
+// The 2D layer draws in guest pixels: a quad whose positions span the whole width x 720 rows covers the screen.
+bool GameRenderer::CoversGuestScreen(const guest::DrawPacket& draw,float width) const {
+  if(!draw.inline_vertices || draw.inline_stride<8 || !draw.count) return false;
+  uint32_t offset=UINT32_MAX;
+  for(auto& a:draw.attributes) if((a.usage==0 || a.usage==9) && a.index==0) {offset=a.offset;break;}
+  if(offset==UINT32_MAX) return false;
+  float x0=1e30f,y0=1e30f,x1=-1e30f,y1=-1e30f;
+  for(uint32_t v=0;v<draw.count;++v) {
+    const size_t at=size_t(v)*draw.inline_stride+offset;
+    if(at+8>draw.inline_data.size()) return false;
+    float xy[2];std::memcpy(xy,draw.inline_data.data()+at,8);
+    x0=std::min(x0,xy[0]);y0=std::min(y0,xy[1]);x1=std::max(x1,xy[0]);y1=std::max(y1,xy[1]);
+  }
+  return x0<=1.0f && y0<=1.0f && x1>=width-1.0f && y1>=centred_guest_rows_-1.0f;
 }
 bool GameRenderer::SamplesScreenCopy(const guest::DrawPacket& draw) const {
   for(uint32_t slot=0;slot<32;++slot) if((draw.texture_fetch[slot][0]&3)==2) {
@@ -172,6 +188,15 @@ bool GameRenderer::Record(const guest::RenderPacket& packet,VkCommandBuffer comm
        <<" c0="<<Surface(d->colors[0])<<" c1="<<Surface(d->colors[1])<<" ds="<<Surface(d->depth)<<" mask="<<Hex(d->registers[0x104])<<" depthctl="<<Hex(d->registers[0x200])<<" blend0="<<Hex(d->registers[0x201])
        <<" vp="<<d->viewport.x<<","<<d->viewport.y<<","<<d->viewport.width<<"x"<<d->viewport.height<<" z="<<d->viewport.min_depth<<".."<<d->viewport.max_depth<<" sc="<<d->scissor.left<<","<<d->scissor.top<<","<<d->scissor.right<<","<<d->scissor.bottom<<" tex=";
       for(uint32_t slot=0;slot<32;++slot) if((d->texture_fetch[slot][0]&3)==2) s<<slot<<":"<<Hex(d->texture_fetch[slot][1])<<(d->textures[slot]?"u":"")<<",";
+      if(d->inline_vertices && d->inline_stride>=8) {
+        uint32_t offset=UINT32_MAX;for(auto& a:d->attributes) if((a.usage==0 || a.usage==9) && a.index==0) {offset=a.offset;break;}
+        float x0=1e30f,y0=1e30f,x1=-1e30f,y1=-1e30f;
+        for(uint32_t v=0;offset!=UINT32_MAX && v<d->count && size_t(v)*d->inline_stride+offset+8<=d->inline_data.size();++v) {
+          float xy[2];std::memcpy(xy,d->inline_data.data()+size_t(v)*d->inline_stride+offset,8);
+          x0=std::min(x0,xy[0]);y0=std::min(y0,xy[1]);x1=std::max(x1,xy[0]);y1=std::max(y1,xy[1]);
+        }
+        if(x0<=x1) s<<" pos="<<x0<<","<<y0<<".."<<x1<<","<<y1;
+      }
     } else if(auto* c=std::get_if<guest::ClearPacket>(&packet)) {
       s<<"clear flags="<<Hex(c->flags)<<" c0="<<Surface(c->colors[0])<<" ds="<<Surface(c->depth_surface)<<" color="<<c->color[0]<<","<<c->color[1]<<","<<c->color[2]<<","<<c->color[3]<<" depth="<<c->depth<<" rects="<<c->rects.size();
     } else if(auto* r=std::get_if<guest::ResolvePacket>(&packet)) {

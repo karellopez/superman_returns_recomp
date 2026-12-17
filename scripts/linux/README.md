@@ -80,9 +80,11 @@ played (never played).
 
 ## 16:10 switches
 
-`SR_ASPECT_SCREEN_COPY_FILL=0` (test only): full-screen passes drawn after the scene filter over a copy of the 16:10
-picture (the game's post effects: grading, glow, speed blur, tints) are centred in the 16:9 box like the 2D layer, as
-before; by default they cover the whole 1280x800 picture.
+`SR_ASPECT_FULL_SCREEN_FILL=0` (test only): full-screen passes drawn after the scene filter (the game's post effects
+over a copy of the 16:10 picture: grading, glow, speed blur, tints; and 2D quads over the whole screen while the 3D
+scene is behind: fades, flashes, the pause menu's darkening) are centred in the 16:9 box like the rest of the 2D
+layer, as before; by default they cover the whole 1280x800 picture. Frame dumps (`SR_VULKAN_DUMP_TRIGGER`) list the
+position bounds of inline 2D draws (`pos=`).
 
 ## Steam (Game Mode)
 
