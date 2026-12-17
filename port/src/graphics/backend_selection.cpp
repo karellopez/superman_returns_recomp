@@ -10,7 +10,6 @@ bool ValidateNativeApi(NativeApi api,bool compiled,const NativeVulkanOptions& op
   error.clear();if(api==NativeApi::kD3D12) return true;
   if(api!=NativeApi::kVulkan) {error="Invalid native API";return false;}
   if(!compiled) error="Native Vulkan unavailable: rebuild with SR_VULKAN_GAME=ON and SR_VULKAN_FOUNDATION=ON";
-  else if(options.fxaa) error="Native Vulkan does not yet support FXAA (sr_native_fxaa)";
   else if(options.ssao) error="Native Vulkan does not yet support SSAO (sr_native_ambient_occlusion)";
   else if(options.lsfg && !lsfg_compiled) error="Native Vulkan frame generation unavailable: rebuild with SR_LSFG=ON";
   else if(options.ab_mode) error="Native Vulkan cannot use the Xenos A/B presenter";

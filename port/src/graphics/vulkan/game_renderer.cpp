@@ -29,6 +29,10 @@ std::string Surface(const guest::SurfaceDesc& d) {
 constexpr guest::ResourceId MissingVertex=UINT64_MAX-4;
 bool Fail(Error& e,const char* message) {e={"Game renderer",VK_ERROR_INITIALIZATION_FAILED,message};return false;}
 }
+bool GameRenderer::EnableFxaa(Error& e) {
+  auto pass=std::make_unique<FxaaPass>(c_);if(!pass->Initialize(e)) return false;
+  fxaa_=std::move(pass);e={};return true;
+}
 bool GameRenderer::Initialize(const std::filesystem::path& path,Error& e,bool global_resources) {
   if(!global_resources)return descriptors_.Initialize(e) && pipelines_.Initialize(descriptors_.Layouts(),path,e);
   auto global=std::make_unique<GlobalDrawBindings>(c_);if(!global->Initialize(e))return false;
@@ -82,7 +86,7 @@ void GameRenderer::FinishSubmission() {
 }
 void GameRenderer::Retire(uint64_t serial) {
   for(auto it=transient_buffers_.begin();it!=transient_buffers_.end() && it->first<=serial;) {for(auto id:it->second) resources_.ForgetBuffer(id);it=transient_buffers_.erase(it);}
-  depth_resolver_.Retire(serial);if(global_)global_->Retire(serial);descriptors_.Retire(serial);pipelines_.Retire(serial);targets_.Retire(serial);resources_.Retire(serial);if(serial>=serial_) command_=VK_NULL_HANDLE;
+  depth_resolver_.Retire(serial);if(global_)global_->Retire(serial);if(fxaa_)fxaa_->Retire(serial);descriptors_.Retire(serial);pipelines_.Retire(serial);targets_.Retire(serial);resources_.Retire(serial);if(serial>=serial_) command_=VK_NULL_HANDLE;
 }
 bool GameRenderer::Upload(const guest::BufferUpdate& update,bool indices,uint64_t version,Error& e) {
   auto& p=update.plan;if(!p.key || !p.size || p.action>2 || p.begin>p.end || p.end>p.size) return Fail(e,"Invalid guest buffer update");
@@ -363,6 +367,13 @@ bool GameRenderer::Draw(const guest::DrawPacket& draw,VkCommandBuffer command,Er
     c_.f.vkCmdDrawIndexed(command,draw.count,1,draw.first,draw.base_vertex,0);
   } else c_.f.vkCmdDraw(command,draw.count,1,draw.first,0);
   if(!merge_passes_) ClosePass();
+  // As the D3D12 renderer: FXAA on the scene filter's output, before the HUD is drawn over it.
+  if(fxaa_ && draw.pixel_shader && draw.pixel_shader->hash==benchmark::kSceneFilterPs) {
+    ClosePass();
+    if(!fxaa_->Apply(command,*pass,resources_,state_,e)) return false;
+    // The pass used its own pipeline and descriptor sets: the next draw binds everything again.
+    bound_pipeline_=VK_NULL_HANDLE;bound_global_set_=VK_NULL_HANDLE;shadow_.Invalidate();
+  }
   targets_.MarkWritten(*pass);++stats_.draws;++VulkanCacheAudit::draws;lap(RecordProfile::kCommands);e={};return true;
 }
 }

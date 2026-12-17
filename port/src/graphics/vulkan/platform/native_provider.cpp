@@ -146,6 +146,10 @@ struct Host {
     resources=std::make_unique<ResourceStore>(context);compositor=std::make_unique<FrontbufferCompositor>(context);immediate=std::make_unique<ImmediateRenderer>(context);
     const bool cache_enabled=rex::cvar::Query<bool>("sr_native_pipeline_cache");
     if(!game->Initialize(cache_enabled?config.driver_cache:std::filesystem::path{},e,config.global_resources) || !compositor->Initialize(e) || !immediate->Initialize(e)) return false;
+    // sr_native_fxaa, read at start as the D3D12 renderer does.
+    const bool fxaa=rex::cvar::Query<bool>("sr_native_fxaa");
+    if(fxaa && !game->Renderer().EnableFxaa(e)) return false;
+    REXLOG_INFO("native Vulkan: FXAA {}",fxaa?"on":"off");
     REXLOG_INFO("native Vulkan: pipeline cache={} descriptions={} prewarm={}",cache_enabled,
         cache_enabled?config.driver_cache.string()+(config.global_resources?".global.descriptions":".descriptions"):std::string("disabled"),cache_enabled);
     if(cache_enabled) {
@@ -422,7 +426,7 @@ private:
     for(int i=0;i<4;++i) if(consumed_fps==fps[i]) {
       report.features[7]={true,true,"Presentation pacing; the guest retains its own simulation timing"};report.applied[7]=i;break;
     }
-    report.features[8].reason="Vulkan scene FXAA has no replay consumer";
+    report.features[8].reason="Vulkan applies FXAA from the start option (sr_native_fxaa); the menu cannot change it live";
     report.features[9].reason="Vulkan preserves captured guest MSAA; a live override is unavailable";
     report.features[10].reason="Vulkan preserves captured guest target dimensions; internal scaling is unavailable";
     if(!report.features[6].implemented || report.applied[6]!=request.requested[6])

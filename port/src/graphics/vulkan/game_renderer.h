@@ -4,6 +4,7 @@
 #include "state_shadow.h"
 #include "constant_bank_cache.h"
 #include "global_draw_bindings.h"
+#include "fxaa.h"
 #include "../guest/texture_capture.h"
 #include "../guest/texture_storage_identity.h"
 #include "../../title_benchmark_policy.h"
@@ -36,6 +37,8 @@ public:
     state_.before_barrier=[this](VkCommandBuffer command) {if(command && command==recording_.load(std::memory_order_relaxed)) ClosePass();};
   }
   bool Initialize(const std::filesystem::path& driver_cache,Error&,bool global_resources=false);
+  // sr_native_fxaa: FXAA after the game's scene filter draw (see FxaaPass).
+  bool EnableFxaa(Error&);
   // With an upload command buffer (submitted before `command`), uploads are
   // hoisted there and consecutive draws to the same targets share one render
   // pass. Without it each draw records its own pass, as before.
@@ -87,6 +90,7 @@ private:
   ConstantBankCache constant_bank_cache_;
   Context& c_;ShaderLookup shaders_;TextureDecoder decoder_;ImageState state_;ResourceStore resources_;TargetStore targets_;DescriptorStore descriptors_;GamePipelineStore pipelines_;
   std::unique_ptr<GlobalDrawBindings> global_;
+  std::unique_ptr<FxaaPass> fxaa_;
   VkDescriptorSet bound_global_set_=VK_NULL_HANDLE;
   DepthResolver depth_resolver_;bool depth_ready_=false;
   AliasOptions alias_options_;

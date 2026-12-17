@@ -63,7 +63,14 @@ foreach(stage IN ITEMS vs ps)
     DEPENDS "${helper_dir}/immediate_${stage}.spv" shaders/embed_spirv.cmake VERBATIM)
   target_sources(sr_vulkan_core PRIVATE "${helper_dir}/immediate_${stage}.h")
 endforeach()
-target_sources(sr_vulkan_core PRIVATE composition.cpp game_frame.cpp immediate.cpp)
+add_custom_command(OUTPUT "${helper_dir}/fxaa_ps.spv"
+  COMMAND "${SR_VULKAN_DXC}" -spirv -fspv-target-env=vulkan1.1 -T ps_6_0 -E PSMain -Fo "${helper_dir}/fxaa_ps.spv" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/fxaa.hlsl"
+  DEPENDS shaders/fxaa.hlsl VERBATIM)
+add_custom_command(OUTPUT "${helper_dir}/fxaa_ps.h"
+  COMMAND "${CMAKE_COMMAND}" "-DINPUT=${helper_dir}/fxaa_ps.spv" "-DOUTPUT=${helper_dir}/fxaa_ps.h" "-DNAME=fxaa_ps" -P "${CMAKE_CURRENT_SOURCE_DIR}/shaders/embed_spirv.cmake"
+  DEPENDS "${helper_dir}/fxaa_ps.spv" shaders/embed_spirv.cmake VERBATIM)
+target_sources(sr_vulkan_core PRIVATE "${helper_dir}/fxaa_ps.h")
+target_sources(sr_vulkan_core PRIVATE composition.cpp fxaa.cpp game_frame.cpp immediate.cpp)
 if(TARGET sr_lsfg_backend)
   target_sources(sr_vulkan_core PRIVATE frame_generation.cpp)
   target_link_libraries(sr_vulkan_core PUBLIC sr_lsfg_backend)

@@ -37,7 +37,7 @@ SR_TEST(native_api_selection_is_explicit_and_rejects_unavailable_vulkan) {
 SR_TEST(native_vulkan_rejects_options_it_cannot_apply) {
   std::string error;NativeVulkanOptions options;
   SR_CHECK(ValidateNativeApi(NativeApi::kVulkan,true,options,error));
-  options.fxaa=true;SR_CHECK(!ValidateNativeApi(NativeApi::kVulkan,true,options,error));SR_CHECK(error.find("FXAA")!=std::string::npos);
+  options.fxaa=true;SR_CHECK(ValidateNativeApi(NativeApi::kVulkan,true,options,error));
   options={};options.ssao=true;SR_CHECK(!ValidateNativeApi(NativeApi::kVulkan,true,options,error));
   options={};options.lsfg=true;SR_CHECK(!ValidateNativeApi(NativeApi::kVulkan,true,options,error));
   options={};options.render_scale=2;SR_CHECK(!ValidateNativeApi(NativeApi::kVulkan,true,options,error));
