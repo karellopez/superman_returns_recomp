@@ -110,6 +110,14 @@ rexglue_setup_target(superman_returns GPU_PLUGINS xenos)
 if(WIN32)
     target_link_libraries(superman_returns PRIVATE xaudio2)
 endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # A fast rex::memory::QueryProtect (one PROCMAP_QUERY ioctl instead of parsing /proc/self/maps) that replaces
+    # the runtime's for the whole process: the runtime calls it on every write-watch fault.
+    target_sources(superman_returns PRIVATE src/platform/linux_query_protect.cpp)
+    target_link_options(superman_returns PRIVATE
+        "LINKER:--export-dynamic-symbol=_ZN3rex6memory12QueryProtectEPvRmRNS0_10PageAccessE")
+    target_link_libraries(superman_returns PRIVATE ${CMAKE_DL_LIBS})
+endif()
 # Ship the already exercised join script inside the executable. The launcher
 # does not need a checkout, PowerShell, or an editable Lua mailbox.
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../tools/coop/spawn_p2.lua")
