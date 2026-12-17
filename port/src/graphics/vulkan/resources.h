@@ -5,9 +5,31 @@
 #include <atomic>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <unordered_map>
+#include <vector>
 namespace superman_returns::graphics::vulkan {
 class ImageState;
+// Device-local buffers carved out of large shared VkDeviceMemory blocks: each
+// buffer keeps its own VkBuffer, bound at an offset in a block. ~17k guest
+// buffers as separate allocations made every new allocation and submission
+// slow on the Steam Deck (RADV). SR_VULKAN_BUFFER_BLOCKS=0 restores one
+// allocation per buffer.
+class DeviceBufferBlocks {
+public:
+  static constexpr VkDeviceSize kBlockSize=64ull*1024*1024,kMaxPlaced=16ull*1024*1024;
+  struct Range {uint32_t block=UINT32_MAX;VkDeviceSize offset=0,size=0;};
+  DeviceBufferBlocks(Context& c,uint32_t memory_type):c_(c),type_(memory_type) {}
+  ~DeviceBufferBlocks();
+  // First fit with coalescing free ranges; a new block when nothing fits.
+  bool Allocate(VkDeviceSize size,VkDeviceSize alignment,Range& out,VkDeviceMemory& memory,Error& e);
+  void Free(const Range& range);
+  size_t Blocks() const {std::lock_guard lock(mutex_);return blocks_.size();}
+private:
+  struct Block {VkDeviceMemory memory=VK_NULL_HANDLE;std::map<VkDeviceSize,VkDeviceSize> free;};
+  Context& c_;uint32_t type_;std::vector<Block> blocks_;mutable std::mutex mutex_;
+};
+bool DeviceBufferBlocksEnabled();
 class SubmissionResources {
 public:
   void Keep(uint64_t serial,std::shared_ptr<void> resource);
@@ -49,6 +71,8 @@ struct BufferResource {
   bool coherent=false;
   VkMemoryPropertyFlags memory_properties=0;
   void* mapped=nullptr;  // persistent mapping of host-visible allocations
+  // Placed in a shared device-local block (DeviceBufferBlocks): free the range, not the memory.
+  std::shared_ptr<DeviceBufferBlocks> blocks;DeviceBufferBlocks::Range placed;
   ~BufferResource();
 };
 // A host-visible slice of the transient arena that the caller fills in place (no copy). The arena chunk is
@@ -157,6 +181,7 @@ private:
   // Hashed: ~17k live buffer versions make an ordered map cost ~15 dependent cache misses per lookup. Nothing
   // iterates these in order, and node storage keeps the pointers FindBuffer/FindTexture return stable.
   std::unordered_map<guest::ResourceId,std::shared_ptr<BufferResource>> buffers_;
+  std::map<uint32_t,std::shared_ptr<DeviceBufferBlocks>> device_blocks_;  // by memory type
   struct HostPool {std::vector<std::shared_ptr<BufferResource>> buffers;size_t cursor=0;};
   std::map<VkDeviceSize,HostPool> host_pool_;
   VkDeviceSize host_pool_bytes_=0;

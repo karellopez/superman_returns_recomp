@@ -153,7 +153,49 @@ BufferResource::~BufferResource() {
   if(!context || !context->device || owner) return;
   if(memory) {--LiveMemory().buffers;LiveMemory().buffer_bytes-=int64_t(allocation);}
   if(handle) context->f.vkDestroyBuffer(context->device,handle,nullptr);
+  if(blocks) {blocks->Free(placed);return;}
   if(memory) context->f.vkFreeMemory(context->device,memory,nullptr);
+}
+bool DeviceBufferBlocksEnabled() {
+  static const bool on=[] {const char* v=std::getenv("SR_VULKAN_BUFFER_BLOCKS");return !v || !*v || *v!='0';}();
+  return on;
+}
+DeviceBufferBlocks::~DeviceBufferBlocks() {
+  for(auto& block:blocks_) if(block.memory && c_.device) c_.f.vkFreeMemory(c_.device,block.memory,nullptr);
+}
+bool DeviceBufferBlocks::Allocate(VkDeviceSize size,VkDeviceSize alignment,Range& out,VkDeviceMemory& memory,Error& e) {
+  if(!size || size>kMaxPlaced) return Fail(e,"Buffer block","Size outside the placed range");
+  alignment=std::max<VkDeviceSize>(1,alignment);
+  std::lock_guard lock(mutex_);
+  auto place=[&](uint32_t index)->bool {
+    auto& free=blocks_[index].free;
+    for(auto it=free.begin();it!=free.end();++it) {
+      const VkDeviceSize start=it->first,end=it->first+it->second;
+      const VkDeviceSize at=(start+alignment-1)/alignment*alignment;
+      if(at+size>end) continue;
+      free.erase(it);
+      if(at>start) free.emplace(start,at-start);
+      if(at+size<end) free.emplace(at+size,end-(at+size));
+      out={index,at,size};memory=blocks_[index].memory;return true;
+    }
+    return false;
+  };
+  for(uint32_t i=0;i<blocks_.size();++i) if(place(i)) {e={};return true;}
+  VkMemoryAllocateInfo info{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};info.allocationSize=kBlockSize;info.memoryTypeIndex=type_;
+  Block block;
+  if(!Check(c_.f.vkAllocateMemory(c_.device,&info,nullptr,&block.memory),"Allocate buffer block",e)) return false;
+  block.free.emplace(0,kBlockSize);blocks_.push_back(std::move(block));
+  if(!place(uint32_t(blocks_.size()-1))) return Fail(e,"Buffer block","New block cannot hold the buffer");
+  e={};return true;
+}
+void DeviceBufferBlocks::Free(const Range& range) {
+  std::lock_guard lock(mutex_);
+  if(range.block>=blocks_.size() || !range.size) return;
+  auto& free=blocks_[range.block].free;
+  auto [it,inserted]=free.emplace(range.offset,range.size);
+  if(!inserted) return;
+  if(auto next=std::next(it);next!=free.end() && it->first+it->second==next->first) {it->second+=next->second;free.erase(next);}
+  if(it!=free.begin()) if(auto prev=std::prev(it);prev->first+prev->second==it->first) {prev->second+=it->second;free.erase(it);}
 }
 TextureResource::~TextureResource() {
   if(!context || !context->device) return;
@@ -196,6 +238,18 @@ std::shared_ptr<BufferResource> ResourceStore::NewBuffer(VkDeviceSize size,VkBuf
   if(!type) {Fail(e,"Buffer memory","Required memory type unavailable");return {};}
   b->memory_properties=c_.memory.memoryTypes[*type].propertyFlags;
   b->coherent=b->memory_properties&VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+  if(!(required&VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) && mr.size<=DeviceBufferBlocks::kMaxPlaced && DeviceBufferBlocksEnabled()) {
+    auto& blocks=device_blocks_[*type];
+    if(!blocks) blocks=std::make_shared<DeviceBufferBlocks>(c_,*type);
+    if(!blocks->Allocate(mr.size,mr.alignment,b->placed,b->memory,e) ||
+       !Check(c_.f.vkBindBufferMemory(c_.device,b->handle,b->memory,b->placed.offset),"Bind placed buffer",e)) {
+      if(b->placed.size) blocks->Free(b->placed);
+      b->memory=VK_NULL_HANDLE;return {};
+    }
+    b->blocks=blocks;
+    ++LiveMemory().buffers;LiveMemory().buffer_bytes+=int64_t(b->allocation);
+    return b;
+  }
   VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};alloc.allocationSize=mr.size;alloc.memoryTypeIndex=*type;
   if(!Check(c_.f.vkAllocateMemory(c_.device,&alloc,nullptr,&b->memory),"Allocate resource buffer",e) ||
      !Check(c_.f.vkBindBufferMemory(c_.device,b->handle,b->memory,0),"Bind resource buffer",e)) return {};
