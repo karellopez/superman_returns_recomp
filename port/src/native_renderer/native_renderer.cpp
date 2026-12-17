@@ -576,6 +576,22 @@ struct StreamPlanCounters {
 };
 thread_local StreamPlanCounters stream_plan_counters;
 thread_local CheckedGuestReads checked_guest_reads;
+// Unchanged small textures are re-read with a backoff of 2..16 frames. Textures loaded together reach the
+// 16-frame cap together, so every 16th frame re-read hundreds of them at once (a 15-20 ms longer frame).
+// SR_NATIVE_TEXTURE_RECHECK_SPREAD (default on on Linux, off on Windows; 0 = before, 1 = on): at the cap, each
+// texture is re-read on its own frame of the 16 (from its address), so the same work is spread evenly. The longest
+// time between two re-reads stays 16 frames (the first interval at the cap is 1..16 frames, then exactly 16).
+bool TextureRecheckSpread() {
+  static const bool enabled=[] {
+    const char* value=std::getenv("SR_NATIVE_TEXTURE_RECHECK_SPREAD");
+#if defined(_WIN32)
+    return value && *value && *value!='0';
+#else
+    return !value || !*value || *value!='0';
+#endif
+  }();
+  return enabled;
+}
 bool TextureWatchScanCaching() {
   static const bool enabled=[] {
     const char* value=std::getenv("SR_NATIVE_TEXTURE_WATCH_SCAN_CACHE");
@@ -8872,6 +8888,12 @@ void Renderer::CaptureTextures(uint8_t* base) {
       }
       entry.stable_checks=unchanged?std::min(entry.stable_checks+1,4u):0;
       entry.next_check_frame=front_frame_+(uint64_t(1)<<entry.stable_checks);
+      if(entry.stable_checks==4 && TextureRecheckSpread()) {
+        // The texture's own frame of the 16: the next frame with (frame & 15) == phase.
+        const uint32_t page=(fetch[1]&0x1ffff000u)>>12;
+        const uint64_t phase=(page*0x9E3779B1u)>>28;
+        entry.next_check_frame=front_frame_+1+((phase-(front_frame_+1))&15u);
+      }
       if(!unchanged) ++capture_timings.changed;
       if(!unchanged) {
         const auto started=std::chrono::steady_clock::now();
