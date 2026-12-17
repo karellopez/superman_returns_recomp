@@ -300,12 +300,17 @@ if(WIN32 AND EXISTS "${SR_REXGPU_SOURCE_DIR}/src/graphics/d3d12/command_processo
         find_package(Python3 REQUIRED COMPONENTS Interpreter)
         set(SR_NATIVE_UI_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/../game/DATA/ui.AST")
         set(SR_NATIVE_UI_RECIPE "${CMAKE_CURRENT_BINARY_DIR}/native_graphics_apt_recipe.h")
+        # The recipe needs XXH3-128 digests: Python's xxhash module, or else
+        # the SDK's own (rex::hash_file) through a small build helper.
+        add_executable(sr_hash_file src/build_tools/hash_file.cpp)
+        target_link_libraries(sr_hash_file PRIVATE rex::runtime)
         add_custom_command(OUTPUT "${SR_NATIVE_UI_RECIPE}"
-            COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/../tools/graphics/native_graphics_apt.py"
+            COMMAND ${CMAKE_COMMAND} -E env "SR_HASH_FILE_TOOL=$<TARGET_FILE:sr_hash_file>"
+                    "$<TARGET_FILE:Python3::Interpreter>" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/graphics/native_graphics_apt.py"
                 --source "${SR_NATIVE_UI_SOURCE}"
                 --output "${CMAKE_CURRENT_BINARY_DIR}/native_graphics_ui/ui.AST"
                 --recipe-header "${SR_NATIVE_UI_RECIPE}"
-            DEPENDS "${SR_NATIVE_UI_SOURCE}"
+            DEPENDS "${SR_NATIVE_UI_SOURCE}" sr_hash_file
                 "${CMAKE_CURRENT_SOURCE_DIR}/../tools/graphics/native_graphics_apt.py"
                 "${CMAKE_CURRENT_SOURCE_DIR}/../tools/analysis/coop_apt_probe.py"
             COMMENT "Preparing the game's native APT graphics menu")

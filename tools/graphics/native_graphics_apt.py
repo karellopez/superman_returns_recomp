@@ -325,8 +325,19 @@ def transform(source):
  pause=pair('SCRPAUSEMENU',pause_screen);graphics=pair('SCRGAMEPLAYOPT',graphics_screen)
  return rebuild_archive(source,{byname['SCRPAUSEMENU']:pause},('SCRGRAPHICSOPT',graphics))
 
-def write_recipe(source,result,path):
- import xxhash
+def xxh3_128_hex(paths):
+ # Python xxhash module when installed, else the build's hash tool (SR_HASH_FILE_TOOL, port/src/build_tools).
+ try:
+  import xxhash
+  return [xxhash.xxh3_128_hexdigest(Path(p).read_bytes()) for p in paths]
+ except ModuleNotFoundError:
+  import os,subprocess
+  tool=os.environ.get('SR_HASH_FILE_TOOL')
+  if not tool:raise
+  return subprocess.run([tool,*map(str,paths)],check=True,capture_output=True,text=True).stdout.split()
+
+def write_recipe(source,result,path,source_path,output_path):
+ source_hash,output_hash=xxh3_128_hex([source_path,output_path])
  original_records,layout=archive_records(source);table=layout[0]
  # Only small source packages/directories are indexed; the 90MB archive prefix
  # is copied directly. Reused EA payload is referenced by original file offset.
@@ -369,8 +380,8 @@ def write_recipe(source,result,path):
  if rebuilt!=result:raise ValueError('Patch recipe reconstruction mismatch')
  lines=['// Generated metadata/port bytecode; original asset runs are copied from the owner archive.','#pragma once','#include <cstdint>','namespace superman_returns::graphics::apt_recipe {',
   'struct Op {uint32_t source,length,literal;};',
-  f'inline constexpr char kSourceHash[]="{xxhash.xxh3_128_hexdigest(source)}";',
-  f'inline constexpr char kOutputHash[]="{xxhash.xxh3_128_hexdigest(result)}";',
+  f'inline constexpr char kSourceHash[]="{source_hash}";',
+  f'inline constexpr char kOutputHash[]="{output_hash}";',
   f'inline constexpr uint32_t kSourceSize={len(source)},kOutputSize={len(result)};',
   'inline constexpr uint8_t kLiterals[]={']
  for i in range(0,len(literals),24):lines.append(','.join(str(v) for v in literals[i:i+24])+',')
@@ -385,6 +396,6 @@ def main():
  if a.source.resolve()==a.output.resolve():p.error('Output must differ from original')
  source=a.source.read_bytes();result=transform(source);a.output.parent.mkdir(parents=True,exist_ok=True);a.output.write_bytes(result)
  report={'source_sha256':SOURCE_SHA,'output_sha256':hashlib.sha256(result).hexdigest(),'output':str(a.output.resolve()),'native_apt':True,'execution_observed':False}
- if a.recipe_header:report['recipe']=write_recipe(source,result,a.recipe_header)
+ if a.recipe_header:report['recipe']=write_recipe(source,result,a.recipe_header,a.source,a.output)
  a.output.with_suffix('.json').write_text(json.dumps(report,indent=2)+'\n');print(json.dumps(report))
 if __name__=='__main__':main()
