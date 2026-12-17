@@ -63,7 +63,7 @@ constexpr std::array<RowInfo, kRowCount> kRows{{
     {"RENDER SCALE", "render_scale", "sr_native_render_scale", false, false},
     {"UPSCALER", "upscaler", "sr_native_upscaler", false, false},
     {"FSR 1 SHARPNESS", "fsr_sharpness", "sr_native_fsr_sharpness", false, false},
-    {"MSAA", "", "", false, true},
+    {"MSAA", "msaa", "sr_native_scene_msaa", true, false},
 }};
 constexpr std::array<int, 6> kFpsValues{30, 45, 60, 90, 120, 0};
 constexpr std::array<int, 5> kFilterValues{1, 2, 4, 8, 16};
@@ -73,9 +73,11 @@ constexpr std::array<int, 3> kShadowValues{1, 2, 4};
 // below 100 (AMD FidelityFX FSR 1 or bilinear) and the FSR 1 sharpening (RCAS) in percent of AMD's maximum.
 constexpr std::array<int, 8> kScaleValues{50, 67, 75, 85, 100, 125, 150, 200};
 constexpr std::array<int, 6> kSharpnessValues{0, 20, 40, 60, 80, 100};
+// MSAA of the 3D scene: samples per pixel (1 = off).
+constexpr std::array<int, 3> kMsaaValues{1, 2, 4};
 // Defaults = the Steam Deck: 1280x800 fullscreen, 16:10, the HUD at the screen edges, 30 FPS, VSync on, FXAA on,
 // 16x anisotropic filtering, MEDIUM shadows, render scale 100 % (FSR 1 as the upscaler when it is lowered, sharpness
-// 80 %).
+// 80 %), MSAA off.
 constexpr std::array<int, kRowCount> kDefaults{0, 0, 0, 0, 0, 1, 1, 4, 1, 0, 4, 0, 4, 0};
 
 struct State {
@@ -150,6 +152,7 @@ std::vector<std::string> Options(const State& s, int row) {
       return out;
     }
     case kUpscaler: return {"AMD FSR 1", "BILINEAR"};
+    case kMsaa: return {"OFF", "2X", "4X"};
     case kFsrSharpness: {
       std::vector<std::string> out;
       for (int v : kSharpnessValues) out.push_back(v ? std::to_string(v) + "%" : "OFF");
@@ -172,6 +175,7 @@ std::string IniValue(const State& s, int row, int value) {
     case kRenderScale: return std::to_string(kScaleValues[size_t(value)]);
     case kUpscaler: return value ? "bilinear" : "fsr1";
     case kFsrSharpness: return std::to_string(kSharpnessValues[size_t(value)]);
+    case kMsaa: return std::to_string(kMsaaValues[size_t(value)]);
     default: return {};
   }
 }
@@ -235,6 +239,10 @@ bool ParseIniValue(State& s, int row, std::string_view raw, int& value) {
       for (size_t i = 0; i < kSharpnessValues.size(); ++i)
         if (v == std::to_string(kSharpnessValues[i])) {value = int(i); return true;}
       return false;
+    case kMsaa:
+      for (size_t i = 0; i < kMsaaValues.size(); ++i)
+        if (v == std::to_string(kMsaaValues[i])) {value = int(i); return true;}
+      return false;
     default: return false;
   }
 }
@@ -281,6 +289,11 @@ bool OptionIndex(State& s, int row, int& value) {
       for (size_t i = 0; i < kSharpnessValues.size(); ++i) if (sharpness == kSharpnessValues[i]) {value = int(i); return true;}
       return false;
     }
+    case kMsaa: {
+      const int samples = rex::cvar::Query<int32_t>("sr_native_scene_msaa");
+      for (size_t i = 0; i < kMsaaValues.size(); ++i) if (samples == kMsaaValues[i]) {value = int(i); return true;}
+      return false;
+    }
     default: return false;
   }
 }
@@ -316,6 +329,7 @@ void SetOption(State& s, int row, int value) {
     case kFsrSharpness:
       rex::cvar::SetFlagByName("sr_native_fsr_sharpness", std::to_string(kSharpnessValues[size_t(value)]));
       break;
+    case kMsaa: rex::cvar::SetFlagByName("sr_native_scene_msaa", std::to_string(kMsaaValues[size_t(value)])); break;
     default: break;
   }
 }
@@ -484,6 +498,8 @@ bool Query(int row, int field, int& number, std::string& text, bool& is_text) {
              : row == kUpscaler ? "How a render scale below 100% is brought to the screen: AMD FSR 1 (sharper edges) or "
                                   "bilinear; applies at once"
              : row == kFsrSharpness ? "AMD FSR 1 sharpening (RCAS) after the upscale; OFF = none; applies at once"
+             : row == kMsaa ? "Multisample antialiasing of the 3D picture: smoother edges of buildings and Superman; "
+                              "costs GPU time (4X more than 2X); the HUD is not affected; applies after a restart"
              : info.restart ? "Applies after a restart" : "Applies at once";
       return true;
     default: is_text = false; return false;
