@@ -106,8 +106,55 @@ bool GameRenderer::Upload(const guest::BufferUpdate& update,bool indices,uint64_
   return p.action==1?resources_.UploadDynamicBuffer(p.key,std::as_bytes(std::span(bytes)),version,e)
                     :resources_.UploadBuffer(p.key,std::as_bytes(std::span(bytes)),version,e);
 }
+// The game's video player draw (three YUV planes), in the 2D layer after the scene filter of a video frame.
+constexpr uint64_t kMoviePs=0x84AB4982B9F6D441ull;
+void GameRenderer::PlanFrame(const std::vector<guest::RenderPacket>& packets) {
+  packet_index_=0;scene_filter_packet_=SIZE_MAX;bars_cleared_.clear();black_bars_=false;
+  if(!centred_guest_rows_) return;
+  bool movie=false;
+  for(size_t i=0;i<packets.size();++i) if(auto* d=guest::GetDraw(packets[i]);d && d->pixel_shader) {
+    if(d->pixel_shader->hash==benchmark::kSceneFilterPs) scene_filter_packet_=i;
+    movie|=d->pixel_shader->hash==kMoviePs;
+  }
+  black_bars_=movie || scene_filter_packet_==SIZE_MAX;
+}
+void GameRenderer::MapCentredUi(const guest::DrawPacket& draw,VkViewport& viewport,int32_t& top,int32_t& bottom) const {
+  const auto& target=draw.colors[0].id?draw.colors[0]:draw.depth;
+  const bool screen=draw.has_device_state && !(draw.registers[0x206]&1u);
+  const size_t index=packet_index_-1;
+  const bool scene_phase=scene_filter_packet_!=SIZE_MAX && index<=scene_filter_packet_;
+  auto fill=[&] {
+    const float s=centred_target_rows_/centred_guest_rows_;
+    viewport.y*=s;viewport.height*=s;
+    top=int32_t(std::lround(double(top)*s));bottom=int32_t(std::min(16384.0,std::round(double(bottom)*s)));
+  };
+  if(!target.grown) {
+    // The engine's 1280x800 3D targets also get a few full-screen passes with a fixed 1280x720 viewport.
+    if(scene_phase && !screen && float(target.geometry.height)==centred_target_rows_ && viewport.x==0 && viewport.y==0 &&
+       viewport.height==centred_guest_rows_ && float(target.geometry.width)==viewport.width) fill();
+    return;
+  }
+  // A viewport below the guest rows is already laid out for the full target (the engine's 16:10 cameras).
+  if(!screen && viewport.y+viewport.height>centred_guest_rows_+0.5f) return;
+  if(scene_phase) {fill();return;}
+  const float offset=(centred_target_rows_-centred_guest_rows_)*0.5f;
+  viewport.y+=offset;
+  top=std::max(top,0)+int32_t(offset);bottom=std::min(bottom+int32_t(offset),int32_t(offset+centred_guest_rows_));
+}
+// A frame without the 3D scene (loading screens, menus) or with a video draws only its 16:9 2D layer that counts:
+// the rows above and below it are black, whatever the guest cleared them to or the scene filter left there.
+void GameRenderer::ClearCentredBars(VkCommandBuffer command,const TargetPass& pass) {
+  if(std::find(bars_cleared_.begin(),bars_cleared_.end(),pass.framebuffer)!=bars_cleared_.end()) return;
+  bars_cleared_.push_back(pass.framebuffer);
+  const uint32_t bar=uint32_t((centred_target_rows_-centred_guest_rows_)*0.5f);
+  if(!bar || !pass.color_count || pass.extent.height<=2*bar) return;
+  VkClearAttachment clear{VK_IMAGE_ASPECT_COLOR_BIT,0,{}};clear.clearValue.color={{0,0,0,1}};
+  const VkClearRect rects[2]{{{{0,0},{pass.extent.width,bar}},0,1},{{{0,int32_t(pass.extent.height-bar)},{pass.extent.width,bar}},0,1}};
+  c_.f.vkCmdClearAttachments(command,1,&clear,2,rects);
+}
 bool GameRenderer::Record(const guest::RenderPacket& packet,VkCommandBuffer command,Error& e) {
   if(command!=command_ || !serial_) return Fail(e,"Packet command buffer differs from active submission");
+  ++packet_index_;
   if(dumping_) {
     std::ostringstream s;s<<dump_packet_++<<" ";
     if(auto* d=guest::GetDraw(packet)) {
@@ -326,8 +373,10 @@ bool GameRenderer::Draw(const guest::DrawPacket& draw,VkCommandBuffer command,Er
   const BufferResource* indices=nullptr;if(draw.indexed) {indices=held_buffer(index_id);if(!indices || uint64_t(draw.first+uint64_t(draw.count))*4>indices->size) {e={"Index draw",VK_ERROR_INITIALIZATION_FAILED,"Draw exceeds captured buffer: first="+std::to_string(draw.first)+", count="+std::to_string(draw.count)+", bytes="+std::to_string(indices?indices->size:0)+", plan="+std::to_string(draw.indices.plan.size)+", format="+std::to_string(draw.indices.plan.format)+", action="+std::to_string(draw.indices.plan.action)+", serial="+std::to_string(draw.command_serial)};return false;}}
   VkViewport viewport{draw.viewport.x,draw.viewport.y,draw.viewport.width,draw.viewport.height,draw.viewport.min_depth,draw.viewport.max_depth};
   if(viewport.width<=0 || viewport.height<=0) viewport={0,0,float(pass->extent.width),float(pass->extent.height),0,1};
-  auto x0=std::clamp(draw.scissor.left,0,int32_t(pass->extent.width)),y0=std::clamp(draw.scissor.top,0,int32_t(pass->extent.height));
-  auto x1=std::clamp(draw.scissor.right,x0,int32_t(pass->extent.width)),y1=std::clamp(draw.scissor.bottom,y0,int32_t(pass->extent.height));
+  int32_t scissor_top=draw.scissor.top,scissor_bottom=draw.scissor.bottom;
+  if(centred_guest_rows_) MapCentredUi(draw,viewport,scissor_top,scissor_bottom);
+  auto x0=std::clamp(draw.scissor.left,0,int32_t(pass->extent.width)),y0=std::clamp(scissor_top,0,int32_t(pass->extent.height));
+  auto x1=std::clamp(draw.scissor.right,x0,int32_t(pass->extent.width)),y1=std::clamp(scissor_bottom,y0,int32_t(pass->extent.height));
   if(x0==x1 || y0==y1) {e={};return true;}
   VkRect2D scissor{{x0,y0},{uint32_t(x1-x0),uint32_t(y1-y0)}};float blend[4];for(uint32_t i=0;i<4;++i) blend[i]=std::bit_cast<float>(draw.registers[0x105+i]);
   lap(RecordProfile::kPipeline);
@@ -336,6 +385,7 @@ bool GameRenderer::Draw(const guest::DrawPacket& draw,VkCommandBuffer command,Er
     VkRenderPassBeginInfo begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};begin.renderPass=pass->render_pass;begin.framebuffer=pass->framebuffer;begin.renderArea={{0,0},pass->extent};
     c_.f.vkCmdBeginRenderPass(command,&begin,VK_SUBPASS_CONTENTS_INLINE);open_pass_=pass;
   }
+  if(black_bars_ && draw.colors[0].grown && (scene_filter_packet_==SIZE_MAX || packet_index_-1>scene_filter_packet_)) ClearCentredBars(command,*pass);
   if(bound_pipeline_!=pipeline->handle) {c_.f.vkCmdBindPipeline(command,VK_PIPELINE_BIND_POINT_GRAPHICS,pipeline->handle);bound_pipeline_=pipeline->handle;}
   // Set 0 (the constants) moves with every draw. Sets 1-3 only when their resources change: every game pipeline
   // shares one layout, so binding set 0 alone leaves sets 1-3 in place. The four dynamic states persist on the

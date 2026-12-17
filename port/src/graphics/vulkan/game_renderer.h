@@ -72,6 +72,12 @@ public:
   // Title benchmark: skip every draw after the scene filter of each frame and
   // report per frame whether the filter was drawn.
   void EnableUiCut(std::function<void(bool)> report) {ui_cut_report_=std::move(report);}
+  // sr_aspect=16:10: guest surfaces of guest_rows (720) kept at target_rows (800) (guest::SurfaceDesc::grown).
+  // Draws laid out for the 720 rows: the full-screen passes up to the frame's scene filter fill all rows; the 2D
+  // layer after it (menus, HUD; every such draw of a frame without the 3D scene) keeps its shape in the centre.
+  void EnableCentredUi(uint32_t guest_rows,uint32_t target_rows) {centred_guest_rows_=float(guest_rows);centred_target_rows_=float(target_rows);}
+  // Called with the whole frame before its packets are recorded.
+  void PlanFrame(const std::vector<guest::RenderPacket>& packets);
   std::function<uint32_t()> costume_generation;
   std::function<bool(uint64_t)> hide_costume_cape;
   void BeginDump() {dumping_=true;dump_log_.clear();dump_images_.clear();dump_packet_=0;}
@@ -113,6 +119,10 @@ private:
   uint64_t resolve_generation_=0;
   VkCommandBuffer command_=VK_NULL_HANDLE;uint64_t serial_=0;bool dummies_=false;
   superman_returns::benchmark::UiCut ui_cut_;std::function<void(bool)> ui_cut_report_;
+  float centred_guest_rows_=0,centred_target_rows_=0;size_t packet_index_=0,scene_filter_packet_=SIZE_MAX;
+  void MapCentredUi(const guest::DrawPacket&,VkViewport&,int32_t& top,int32_t& bottom) const;
+  bool black_bars_=false;std::vector<VkFramebuffer> bars_cleared_;  // grown targets whose bars this frame cleared
+  void ClearCentredBars(VkCommandBuffer,const TargetPass&);
   GameRenderStats stats_;
   std::map<uint64_t,std::vector<guest::ResourceId>> transient_buffers_;
   VkExtent2D tiling_{};

@@ -178,6 +178,7 @@ bool GameFrame::RecordFrame(std::vector<guest::RenderPacket>& packets_,const gue
   std::error_code trigger_error;
   const bool dump=(dump_frame && serial_==dump_frame) || (dump_trigger && std::filesystem::remove(dump_trigger,trigger_error));
   if(dump) renderer_.BeginDump();
+  renderer_.PlanFrame(packets_);
   for(size_t i=0;i<packets_.size();++i) if(!renderer_.Record(packets_[i],command_,e)) {e.message+=" (frame packet "+std::to_string(i)+", kind="+std::to_string(packets_[i].index())+")";return fail();}
   if(dump && !renderer_.DumpTargets(command_,e)) return fail();
   renderer_.FinishSubmission();

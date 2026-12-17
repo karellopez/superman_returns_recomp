@@ -10,6 +10,7 @@
 #include "../../graphics_options_runtime.h"
 #include "../../../native_renderer/hang_watchdog.h"
 #include "../../../title_benchmark.h"
+#include "../../../aspect_mode.h"
 #include "../../texture_mods/texture_mods_runtime.h"
 #include <rex/ui/presenter.h>
 #ifdef _WIN32
@@ -30,6 +31,8 @@
 #include <thread>
 namespace superman_returns::graphics::vulkan {
 namespace {
+// sr_aspect=16:10: the guest frontbuffer is 1280x800; output sizes and the presenter keep that shape.
+bool WideAspect() {return aspect::Wide();}
 void Report(const Error& e) {REXLOG_ERROR("native Vulkan: {}: {} (VkResult {})",e.operation,e.message,int(e.result));}
 // The backend selected by SDL owns the platform window. The context only owns
 // the VkSurfaceKHR created from those handles.
@@ -140,11 +143,12 @@ struct Host {
     game->output_extent=[] {
       const auto request=SharedGraphicsOptions()->Snapshot();
       constexpr uint32_t widths[]{960,1280,1600,1920,2560,3840},heights[]{540,720,900,1080,1440,2160};
-      const auto row=size_t(request.requested[6]);return VkExtent2D{widths[row],heights[row]};
+      const auto row=size_t(request.requested[6]);return VkExtent2D{widths[row],aspect::OutputHeight(widths[row],heights[row],WideAspect())};
     };
     game->compilation_progress=[] {native::HangWatchdogBeat();};
     benchmark::SetGpuName(context.selected.name);
     if(benchmark::Active()) game->Renderer().EnableUiCut([](bool scene) {benchmark::NoteRendererFrame(scene);});
+    if(WideAspect()) game->Renderer().EnableCentredUi(aspect::kGuestHeight169,aspect::kGuestHeight1610);
     resources=std::make_unique<ResourceStore>(context);compositor=std::make_unique<FrontbufferCompositor>(context);immediate=std::make_unique<ImmediateRenderer>(context);
     const bool cache_enabled=rex::cvar::Query<bool>("sr_native_pipeline_cache");
     if(!game->Initialize(cache_enabled?config.driver_cache:std::filesystem::path{},e,config.global_resources) || !compositor->Initialize(e) || !immediate->Initialize(e)) return false;
@@ -276,7 +280,7 @@ public:
     return true;
   }
   bool Publish(const std::shared_ptr<TextureResource>& image,const std::shared_ptr<const std::array<uint32_t,256>>& gamma,bool gamma_enabled,uint64_t source_serial) {
-    return RefreshGuestOutput(image->extent.width,image->extent.height,1280,720,[&](GuestOutputRefreshContext& base) {
+    return RefreshGuestOutput(image->extent.width,image->extent.height,aspect::kGuestWidth,aspect::GuestHeight(WideAspect()),[&](GuestOutputRefreshContext& base) {
       auto& context=static_cast<RefreshContext&>(base);context.output.image=image;if(gamma) context.output.gamma=*gamma;context.output.gamma_enabled=gamma_enabled;context.output.source_serial=source_serial;context.SetIs8bpc(image->format==VK_FORMAT_R8G8B8A8_UNORM);return true;
     });
   }
@@ -423,7 +427,7 @@ private:
     report.features[4].reason="The DLSS adapter requires Direct3D 12";
     report.features[5]={true,true,"Changing graphics API requires restart"};report.applied[5]=1;
     constexpr uint32_t widths[]{960,1280,1600,1920,2560,3840},heights[]{540,720,900,1080,1440,2160};
-    for(int i=0;i<6;++i) if(image->extent.width==widths[i] && image->extent.height==heights[i]) {
+    for(int i=0;i<6;++i) if(image->extent.width==widths[i] && image->extent.height==aspect::OutputHeight(widths[i],heights[i],WideAspect())) {
       report.features[6]={true,true,"Output image size; guest replay resolution is preserved"};report.applied[6]=i;break;
     }
     constexpr uint32_t fps[]{0,30,60,120};
