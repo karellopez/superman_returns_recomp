@@ -54,6 +54,7 @@ REXCVAR_DEFINE_BOOL(sr_native_guest_scheduler_log, false, "Superman Returns Nati
 
 namespace {
 std::atomic<uint32_t> g_sim_object{0}, g_render_object{0};
+std::atomic<uint8_t*> g_scheduler_base{nullptr};
 uint64_t Be64(const uint8_t* p) {uint64_t v=0;for(int i=0;i<8;++i) v=(v<<8)|p[i];return v;}
 uint32_t Be32(const uint8_t* p) {return uint32_t(Be64(p)>>32);}
 void LogSchedulers(uint8_t* base) {
@@ -91,7 +92,7 @@ extern "C" REX_FUNC(sub_82720590) {
     if(ReadProcessMemory(GetCurrentProcess(),base+uint64_t(object),snapshot.data(),snapshot.size(),&copied) &&
         copied==snapshot.size()) {
       const uint32_t vtable=Be32(snapshot.data());
-      if(vtable==0x82005B98) g_render_object=object;
+      if(vtable==0x82005B98) {g_render_object=object;g_scheduler_base=base;}
       if(vtable==0x82005BC4) {
         g_sim_object=object;
         const int32_t fps=rex::cvar::Query<int32_t>("sr_native_fps_limit");
@@ -109,4 +110,25 @@ extern "C" REX_FUNC(sub_82720590) {
     }
   }
   __imp__sub_82720590(ctx,base);
+}
+
+// A frame-rate limit chosen while the game runs (the Linux in-game settings
+// screen): the same period the constructor hook would have written, applied to
+// the live render scheduler. Only the variable-step render scheduler at the
+// game's own 30 Hz rate is changed; its other fields stay untouched.
+bool superman_returns::native::SetGuestRenderSchedulerTarget(int32_t fps) {
+  const uint32_t object=g_render_object.load();
+  uint8_t* base=g_scheduler_base.load();
+  if(!object || !base || fps<0 || !REXCVAR_GET(sr_native_guest_render_scheduler)) return false;
+  std::array<uint8_t,80> s;SIZE_T copied=0;
+  if(!ReadProcessMemory(GetCurrentProcess(),base+uint64_t(object),s.data(),s.size(),&copied) || copied!=s.size())
+    return false;
+  if(Be32(s.data())!=0x82005B98 || Be32(s.data()+52)!=1 || Be32(s.data()+60)!=0x41F00000) return false;
+  const uint64_t period=fps==0?1000000:(1000000000ull+std::clamp(fps,10,1000)-1)/std::clamp(fps,10,1000);
+  // One aligned 8-byte store, as the game reads it.
+  uint64_t swapped=0;for(int i=0;i<8;++i) swapped|=((period>>(8*i))&0xFF)<<(8*(7-i));
+  if((uint64_t(object)+72)%8) return false;
+  reinterpret_cast<std::atomic<uint64_t>*>(base+uint64_t(object)+72)->store(swapped,std::memory_order_relaxed);
+  REXLOG_INFO("native guest render scheduler: object={:08X} live target={} period_ns={}",object,fps,period);
+  return true;
 }

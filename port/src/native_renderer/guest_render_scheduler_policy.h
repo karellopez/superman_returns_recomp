@@ -4,6 +4,9 @@
 #include <algorithm>
 
 namespace superman_returns::native {
+// Changes the live render scheduler to a new frame-rate target (guest_render_scheduler.cpp);
+// false while the scheduler is unknown or not the expected one.
+bool SetGuestRenderSchedulerTarget(int32_t fps);
 // Only the source-identified variable-step render scheduler is admitted.
 // All simulation/timestep fields must remain untouched.
 inline bool ApplyGuestRenderSchedulerPeriod(std::span<uint8_t> object, int32_t fps) {
