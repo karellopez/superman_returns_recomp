@@ -226,7 +226,12 @@ void Settle(PPCContext& ctx, uint8_t* base) {
 bool EdgesEnabled() { return REXCVAR_GET(sr_hud_edges); }
 
 uint32_t CurrentTag() {
-  if (!Active()) return 0;
+  if (!Active()) {
+    // "16:9 AREA" in 16:10: everything stays centred, but the radar keeps its mark (edge bits 0 = centred) so that
+    // its player arrow, drawn with a viewport of the whole 800-row render size, is laid out in 720 rows like the
+    // rest of the radar (game_renderer.cpp, MapCentredUi). Nothing in 16:9.
+    return aspect::Wide() && radar ? uint32_t(kRadar & 0x3F) << 2 : 0;
+  }
   const uint32_t tag = radar ? kEdgeBottom | (uint32_t(kRadar & 0x3F) << 2) : flushing ? flush_tag : StackTag();
   HUD_TRACE("hud trace: capture tag={:x} batch={}", tag, flushing);
   return tag;
