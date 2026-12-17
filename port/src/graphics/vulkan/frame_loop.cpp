@@ -143,7 +143,8 @@ FrameOutcome FrameLoop::DrawGame(Context& c,Swapchain& s,const FrameWork& work,E
     if(!prepared && preparation_error.message.empty()) preparation_error={"Game preparation",VK_ERROR_INITIALIZATION_FAILED,"Frame callback failed without a diagnostic"};
   }
   VkClearValue clear{};
-  clear.color = {{0.015f, 0.025f, 0.07f, 1.0f}};
+  // Black around the game picture (the letterbox bars), as the D3D12 presenter.
+  clear.color = {{0.0f, 0.0f, 0.0f, 1.0f}};
   VkRenderPassBeginInfo pass{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
   pass.renderPass = s.render_pass;
   pass.framebuffer = s.framebuffers[index];
