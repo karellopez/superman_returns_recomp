@@ -188,7 +188,8 @@ def clip_init(asset,tab):
  action=own_stream(asset,emit)
  p=asset.append(struct.pack('>II',1,0));ev=asset.append(struct.pack('>III',0x40000,0,action));asset.write(p+4,ev);return p
 
-def graphics_screen(apt,const):
+def graphics_screen(apt,const,rows=11):
+ # rows: how many settings rows the program answers (5 a page; the default 11 is the original screen).
  a=Asset(apt,const)
  for old,new in [('ScrGameplayOpt','ScrGraphicsOpt')]:a.replace_constant(old,new)
  # FlowMgr attaches the screen by exported movie/class name as well as URL.
@@ -211,7 +212,7 @@ def graphics_screen(apt,const):
  def refresh(c):
   for i in range(5):
    idx=index(i);idx(c);c.store(6)
-   c.reg(6);c.push(11);c.op(0xf);c.branch(0xb8,('hide',i))
+   c.reg(6);c.push(rows);c.op(0xf);c.branch(0xb8,('hide',i))
    c.assign(row(i),'_visible',True);c.assign(row(i),'m_bEnabled',True);c.assign(row(i),'srOption',lambda c:c.reg(6))
    c.call(row(i),'SetLabel',[native(lambda c:c.reg(6),3)],pop=True)
    c.call(row(i),'SetData',[call(native(lambda c:c.reg(6),4),'split','|')],pop=True)
@@ -222,7 +223,8 @@ def graphics_screen(apt,const):
   native(-1,0)(c);c.op(0x17);c.assign(THIS,'srPage',0);c.call(GLOBAL,'SetScreenTitle',['GRAPHICS OPTIONS'],pop=True)
   c.call(GLOBAL,'ShowHints',[call(global_('LocalizationAdapter'),'GetLocalizedText','Generic_BACK'),'B'],pop=True)
   for i in range(6):c.call(row(i),'SetWidth',[200],pop=True)
-  c.call(row(5),'SetLabel',['PAGE'],pop=True);c.call(row(5),'SetData',[call(lambda c:c.push('1 / 3|2 / 3|3 / 3'),'split','|')],pop=True)
+  c.call(row(5),'SetLabel',['PAGE'],pop=True);pages=(rows+4)//5
+  c.call(row(5),'SetData',[call(lambda c:c.push('|'.join(f'{n} / {pages}' for n in range(1,pages+1))),'split','|')],pop=True)
   c.call(THIS,'SrRefresh',pop=True);c.push(None);c.op(0x3e)
  def handle(c):
   condition(c,lambda c:c.reg(3),key('TRIANGLE'),'notback')
@@ -313,7 +315,7 @@ def rebuild_archive(data,changes,new_entry=None):
  struct.pack_into('<I',result,12,len(records));struct.pack_into('<I',result,16,directory);struct.pack_into('<I',result,24,prefix*4+len(records)*stride)
  return bytes(result)
 
-def transform(source):
+def transform(source,rows=11):
  if hashlib.sha256(source).hexdigest()!=SOURCE_SHA:raise ValueError('UI archive identity differs; original preserved')
  records,_=archive_records(source);byname={r['name']:i for i,r in enumerate(records)}
  def pair(name,fn):
@@ -322,7 +324,7 @@ def transform(source):
   a=next(i for i,r in enumerate(inner) if r['data'].startswith(b'Apt Data:'))
   apt,const=fn(inner[a]['data'],inner[c]['data']);inspect_pair(apt,const)
   return rebuild_archive(package,{a:apt,c:const})
- pause=pair('SCRPAUSEMENU',pause_screen);graphics=pair('SCRGAMEPLAYOPT',graphics_screen)
+ pause=pair('SCRPAUSEMENU',pause_screen);graphics=pair('SCRGAMEPLAYOPT',lambda apt,const:graphics_screen(apt,const,rows))
  return rebuild_archive(source,{byname['SCRPAUSEMENU']:pause},('SCRGRAPHICSOPT',graphics))
 
 def xxh3_128_hex(paths):
@@ -392,9 +394,11 @@ def write_recipe(source,result,path,source_path,output_path):
 
 def main():
  p=argparse.ArgumentParser(description=__doc__);p.add_argument('--source',type=Path,default=Path('game/DATA/ui.AST'));p.add_argument('--output',type=Path,required=True);p.add_argument('--recipe-header',type=Path)
+ p.add_argument('--rows',type=int,default=11,help='settings rows of the graphics screen (default 11, the original; the Linux build answers 12)')
  a=p.parse_args()
  if a.source.resolve()==a.output.resolve():p.error('Output must differ from original')
- source=a.source.read_bytes();result=transform(source);a.output.parent.mkdir(parents=True,exist_ok=True);a.output.write_bytes(result)
+ if not 1<=a.rows<=45:p.error('--rows must be 1..45')
+ source=a.source.read_bytes();result=transform(source,a.rows);a.output.parent.mkdir(parents=True,exist_ok=True);a.output.write_bytes(result)
  report={'source_sha256':SOURCE_SHA,'output_sha256':hashlib.sha256(result).hexdigest(),'output':str(a.output.resolve()),'native_apt':True,'execution_observed':False}
  if a.recipe_header:report['recipe']=write_recipe(source,result,a.recipe_header,a.source,a.output)
  a.output.with_suffix('.json').write_text(json.dumps(report,indent=2)+'\n');print(json.dumps(report))
