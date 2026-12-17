@@ -1113,6 +1113,10 @@ class Renderer : public NativeFrontend {
   std::atomic<uint32_t> write_seq_{1};
   // Published after page_write_seq_: used only to reuse clean frontend scans.
   std::atomic<uint64_t> completed_texture_writes_{0};
+  // SR_FRAME_TIMELINE: watch arms (page protection calls) and their time, any thread.
+  std::atomic<uint64_t> watch_arms_{0}, watch_arm_ns_{0};
+  struct GameThreadUsage {uint64_t cpu_ns=0,sys_ns=0,faults=0,waits=0,preempted=0,writes=0,arms=0,arm_ns=0;bool valid=false;};
+  GameThreadUsage game_usage_;  // game thread only (OnSwap)
   bool texture_watch_ = false;
   uint32_t CreateTexture(const uint32_t fetch[6], TextureEntry& entry);
   bool CaptureTextureProof(const uint32_t fetch[6], TextureEntry& entry, DecodedTexture& decoded);

@@ -245,6 +245,7 @@ bool GameFrame::RecordFrame(std::vector<guest::RenderPacket>& packets_,const gue
     if(!WaitSlot(slot,e) || !renderer_.WriteDump(dir?dir:"vk_dump",e)) return fail();
     c_.Log("Dumped native Vulkan frame "+std::to_string(serial_)+" to "+std::string(dir?dir:"vk_dump"));
   }
+  const auto checkpoint_started=std::chrono::steady_clock::now();
   if(serial_==1 || std::chrono::steady_clock::now()-cache_checkpoint_>=std::chrono::seconds(5)) {
     Error cache_error;
     if(!renderer_.CheckpointCache(cache_error)) c_.Log(cache_error.operation+": "+cache_error.message);
@@ -255,6 +256,15 @@ bool GameFrame::RecordFrame(std::vector<guest::RenderPacket>& packets_,const gue
     // Waiting for shaders, the slot's fence and the queue lock is time spent on someone else.
     const uint64_t blocked=FrameTimeline::ToNs(fence_ready)-FrameTimeline::ToNs(started)+FrameTimeline::ToNs(queue_ready)-FrameTimeline::ToNs(submit_started);
     timeline.RecordSpan(TimelineStage::kRecord,swap.guest_swap,FrameTimeline::ToNs(started),FrameTimeline::ToNs(finished),blocked);
+    timeline.RecordBusy(TimelineStage::kRecShaders,swap.guest_swap,FrameTimeline::ToNs(shaders_ready)-FrameTimeline::ToNs(started));
+    const auto& pipeline_stats=renderer_.PipelineStats();
+    const uint64_t made_in_play=pipeline_stats.created-pipeline_stats.prewarmed;
+    timeline.Record(TimelineStage::kRecPipelines,swap.guest_swap,0,0,pipeline_stats.create_ns-timeline_pipeline_ns_,
+                    made_in_play-timeline_pipelines_);
+    timeline_pipeline_ns_=pipeline_stats.create_ns;timeline_pipelines_=made_in_play;
+    timeline.RecordBusy(TimelineStage::kRecCheckpoint,swap.guest_swap,FrameTimeline::ToNs(finished)-FrameTimeline::ToNs(checkpoint_started));
+    timeline.Record(TimelineStage::kRecLive,swap.guest_swap,0,0,uint64_t(std::max<int64_t>(0,LiveMemory().buffers.load())),
+                    uint64_t(std::max<int64_t>(0,LiveMemory().images.load())));
   }
   auto ms=[](auto a,auto b) {return std::chrono::duration_cast<std::chrono::milliseconds>(b-a).count();};
   if(profiling_) {

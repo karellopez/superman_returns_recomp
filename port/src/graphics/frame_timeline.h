@@ -26,6 +26,14 @@ enum class TimelineStage : uint8_t {
   kFePm4, kFeTextures, kFsResolve, kFsBuffer,
   kFbRefresh, kFbHash, kFpPrimary, kFpRead, kFpCopy,
   kGpuReal, kGpuIdle,
+  // Game thread per frame (Linux, with SR_FRAME_TIMELINE): CPU time (user+kernel), kernel
+  // time, minor page faults (count), voluntary / involuntary context switches (count), and
+  // the physical write watch: write notifications (count) and arms (count; busy=time).
+  kGameCpu, kGameSys, kGameFaults, kGameWaits, kGamePreempted, kWatchWrites, kWatchArms,
+  // Vulkan recorder per frame (with SR_FRAME_TIMELINE): the wait for shaders still being translated, game
+  // pipelines created during play (busy=time, blocked=count), the pipeline cache checkpoint written to disk,
+  // and the live resources after the frame (busy=buffers, blocked=images; counts, not times).
+  kRecShaders, kRecPipelines, kRecCheckpoint, kRecLive,
   kCount
 };
 
@@ -60,6 +68,17 @@ inline const char* TimelineStageName(TimelineStage stage) {
     case TimelineStage::kFpCopy: return "fp_copy";
     case TimelineStage::kGpuReal: return "gpu_real";
     case TimelineStage::kGpuIdle: return "gpu_idle";
+    case TimelineStage::kGameCpu: return "game_cpu";
+    case TimelineStage::kGameSys: return "game_sys";
+    case TimelineStage::kGameFaults: return "game_faults";
+    case TimelineStage::kGameWaits: return "game_waits";
+    case TimelineStage::kGamePreempted: return "game_preempted";
+    case TimelineStage::kWatchWrites: return "watch_writes";
+    case TimelineStage::kWatchArms: return "watch_arms";
+    case TimelineStage::kRecShaders: return "rec_shaders";
+    case TimelineStage::kRecPipelines: return "rec_pipelines";
+    case TimelineStage::kRecCheckpoint: return "rec_checkpoint";
+    case TimelineStage::kRecLive: return "rec_live";
     default: return "unknown";
   }
 }

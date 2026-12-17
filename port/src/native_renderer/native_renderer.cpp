@@ -48,6 +48,9 @@
 #include <atomic>
 #include <set>
 #include <thread>
+#if defined(__linux__)
+#include <sys/resource.h>
+#endif
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -3993,7 +3996,13 @@ std::pair<uint32_t, uint32_t> Renderer::OnPhysicalWrite(void* context, uint32_t 
 uint32_t Renderer::ArmTextureWatch(uint32_t base, uint32_t size) {
   // Sequence taken before protecting: any later write is newer.
   uint32_t seq = write_seq_.load(std::memory_order_acquire);
+  const bool timed = graphics::FrameTimeline::Global().enabled();
+  const uint64_t started = timed ? graphics::FrameTimeline::NowNs() : 0;
   REX_KERNEL_MEMORY()->EnablePhysicalMemoryAccessCallbacks(base & 0x1FFFFFFF, size, true, false);
+  if (timed) {
+    watch_arms_.fetch_add(1, std::memory_order_relaxed);
+    watch_arm_ns_.fetch_add(graphics::FrameTimeline::NowNs() - started, std::memory_order_relaxed);
+  }
   return seq;
 }
 
@@ -9736,6 +9745,37 @@ void Renderer::OnSwap(uint8_t* base, uint32_t front_buffer_texture, uint64_t swa
     if (packet_sink_)
       timeline.RecordBusy(graphics::TimelineStage::kCapture, swap_number,
                           (capture_timings.pm4_us + capture_timings.textures_us) * 1000);
+#if defined(__linux__)
+    {
+      // Where the game thread's time went since the previous swap: on the CPU (user or
+      // kernel: page faults, page protection, signals) or off it (waits, preemption).
+      rusage usage{};
+      if (getrusage(RUSAGE_THREAD, &usage) == 0) {
+        auto ns = [](const timeval& t) { return uint64_t(t.tv_sec) * 1000000000ull + uint64_t(t.tv_usec) * 1000ull; };
+        GameThreadUsage now;
+        now.cpu_ns = ns(usage.ru_utime) + ns(usage.ru_stime);
+        now.sys_ns = ns(usage.ru_stime);
+        now.faults = uint64_t(usage.ru_minflt) + uint64_t(usage.ru_majflt);
+        now.waits = uint64_t(usage.ru_nvcsw);
+        now.preempted = uint64_t(usage.ru_nivcsw);
+        now.writes = completed_texture_writes_.load(std::memory_order_acquire);
+        now.arms = watch_arms_.load(std::memory_order_relaxed);
+        now.arm_ns = watch_arm_ns_.load(std::memory_order_relaxed);
+        now.valid = true;
+        if (game_usage_.valid) {
+          const auto& was = game_usage_;
+          timeline.RecordBusy(graphics::TimelineStage::kGameCpu, swap_number, now.cpu_ns - was.cpu_ns);
+          timeline.RecordBusy(graphics::TimelineStage::kGameSys, swap_number, now.sys_ns - was.sys_ns);
+          timeline.RecordBusy(graphics::TimelineStage::kGameFaults, swap_number, now.faults - was.faults);
+          timeline.RecordBusy(graphics::TimelineStage::kGameWaits, swap_number, now.waits - was.waits);
+          timeline.RecordBusy(graphics::TimelineStage::kGamePreempted, swap_number, now.preempted - was.preempted);
+          timeline.RecordBusy(graphics::TimelineStage::kWatchWrites, swap_number, now.writes - was.writes);
+          timeline.Record(graphics::TimelineStage::kWatchArms, swap_number, 0, 0, now.arm_ns - was.arm_ns, now.arms - was.arms);
+        }
+        game_usage_ = now;
+      }
+    }
+#endif
     if (graphics::FrameTimeline::Detail()) {
       const auto& t = capture_timings;
       timeline.RecordBusy(graphics::TimelineStage::kFrontend, swap_number, t.fe_hook_ns);

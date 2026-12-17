@@ -5,6 +5,7 @@
 #include "vulkan_cache_audit.h"
 #include <algorithm>
 #include <bit>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <fstream>
@@ -435,7 +436,9 @@ std::shared_ptr<GamePipeline> GamePipelineStore::CreatePipeline(const GamePipeli
   auto p=std::make_shared<GamePipeline>();p->context=&c_;p->bindings=plan.bindings;
   ++stats_.attempts;
   if(startup)++VulkanCacheAudit::startup_attempts;else ++VulkanCacheAudit::pipeline_attempts;
+  const auto create_started=std::chrono::steady_clock::now();
   auto status=c_.f.vkCreateGraphicsPipelines(c_.device,driver_cache_,1,&info,nullptr,&p->handle);release();
+  if(!startup) stats_.create_ns+=uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-create_started).count());
   if(!Check(status,"Create game graphics pipeline",e)) {
     ++stats_.failed;if(startup)++VulkanCacheAudit::startup_failures;else ++VulkanCacheAudit::pipeline_failures;return {};
   }
