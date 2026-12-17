@@ -1,10 +1,12 @@
 #include "fxaa.h"
 #include "composition_vs.h"
 #include "fxaa_ps.h"
+#include <atomic>
 #include <cstring>
 #include <string>
 namespace superman_returns::graphics::vulkan {
 namespace {
+std::atomic<bool> fxaa_active{true};
 constexpr guest::ResourceId kSourceCopy=UINT64_MAX-9;
 }
 bool FxaaPass::Initialize(Error& e) {
@@ -53,4 +55,6 @@ bool FxaaPass::Apply(VkCommandBuffer command,const TargetPass& pass,ResourceStor
   if(!logged_) {logged_=true;c_.Log("FXAA: applied to the scene filter output ("+std::to_string(g.width)+"x"+std::to_string(g.height)+", format "+std::to_string(target->format)+")");}
   e={};return true;
 }
+void SetFxaaActive(bool active) {fxaa_active.store(active,std::memory_order_relaxed);}
+bool FxaaActive() {return fxaa_active.load(std::memory_order_relaxed);}
 }

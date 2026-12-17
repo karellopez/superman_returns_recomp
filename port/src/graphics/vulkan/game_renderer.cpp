@@ -455,7 +455,7 @@ bool GameRenderer::Draw(const guest::DrawPacket& draw,VkCommandBuffer command,Er
   } else c_.f.vkCmdDraw(command,draw.count,1,draw.first,0);
   if(!merge_passes_) ClosePass();
   // As the D3D12 renderer: FXAA on the scene filter's output, before the HUD is drawn over it.
-  if(fxaa_ && draw.pixel_shader && draw.pixel_shader->hash==benchmark::kSceneFilterPs) {
+  if(fxaa_ && FxaaActive() && draw.pixel_shader && draw.pixel_shader->hash==benchmark::kSceneFilterPs) {
     ClosePass();
     if(!fxaa_->Apply(command,*pass,resources_,state_,e)) return false;
     // The pass used its own pipeline and descriptor sets: the next draw binds everything again.

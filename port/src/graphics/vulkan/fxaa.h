@@ -3,6 +3,9 @@
 namespace superman_returns::graphics::vulkan {
 // sr_native_fxaa for the Vulkan renderer, as the D3D12 renderer does it: right after the game's scene filter draw
 // (its final 3D image, before the HUD), the pass's first colour target is copied and drawn again through FXAA.
+// Process-wide on/off for an existing FxaaPass (default on), so the setting can change while the game runs.
+void SetFxaaActive(bool active);
+bool FxaaActive();
 class FxaaPass {
 public:
   explicit FxaaPass(Context& c):c_(c),descriptors_(c),pipelines_(c) {}
