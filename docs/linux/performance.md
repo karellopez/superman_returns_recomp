@@ -14,7 +14,8 @@ a 90 Hz screen; only runs made the same way are compared.
 
 ## The play folder build (start-script settings: FXAA on, anisotropic filtering 16x)
 
-Limit 30, VSync on:
+Limit 30, VSync asked for by the start script (`--vsync=true`) but **not in effect**: the Linux build did not know
+the option before the in-game settings and always presented without VSync (see the VSync section below):
 
 | Run | Shape | FPS | 1 % low | p50 ms | p99 ms | frames > 50 ms |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -45,6 +46,25 @@ cutscenes, which use the same video player, are affected too.
 When the city is loaded for the first time, thousands of buffers and about 480 textures are created within about
 1.5 s. At the 30 limit, the frames lost in the first 4 s after the load starts were 20.4-29.4 with the fix and
 33.6-35.2 without it. The Windows build under Proton (Direct3D 12) lost 20-21 frames in the same place.
+
+## VSync and the frame limit in the in-game settings
+
+Before the in-game settings the Linux build did not know the `vsync` option (the runtime defines it in its GPU
+module, which the Linux build does not link), so the game always presented without VSync, whatever the start script
+asked for. The Linux build now defines it and the default is on. The game's own benchmark (title flyover, 16:10,
+limit 30, FXAA, 16x, one run each, December 2026):
+
+| Program | VSync | FPS | 1 % low |
+| --- | --- | --- | --- |
+| before the in-game settings | (not in effect) | 29.9 | 18.4 |
+| with the in-game settings | on (default) | 30.0 | 18.9 |
+| with the in-game settings | off | 29.9 | 19.4 |
+
+No difference beyond the run-to-run spread. In the tutorial street (limit 30) the runs gave 28-30 FPS with either
+setting; one of the three VSync-on runs had a dip to 18-19 FPS for about 8 s that the others did not have.
+
+A higher limit makes the title flyover faster (58-60 FPS at a limit of 60 in a test run) but not gameplay: in the
+tutorial street the game stays at about 28-30 FPS whatever the limit.
 
 ## Without a frame limit
 
@@ -88,8 +108,8 @@ CPU cores; a steady 45 looks reachable after step 2. These are estimates.
 
 ## Other plans (not done)
 
-- An in-game settings menu that works with the controller: resolution, 16:9 / 16:10, frame limit
-  (30 / 45 / 60 / 90 / none), VSync, render scale, AMD FSR 1, antialiasing, texture filtering.
+- The rest of the in-game settings: render scale (supersampling), MSAA and AMD FSR 1 (already listed in the menu as
+  "coming soon"; they need work in the Vulkan renderer first).
 - Game options found in the game code: field of view, draw distance, cheats.
 - A single-file AppImage with its own data folder.
 

@@ -56,32 +56,36 @@ One short hands-on test reached gameplay (flying, a fight, the pause menu). It f
 effects that stopped at the edges of the 16:9 area in 16:10. Both are fixed in the code since then; the fixed sound
 has **not** been heard through a speaker yet.
 
-Not checked yet: missions beyond the tutorial start, in-engine cutscenes, the kryptonite fight, saving, the
-port's own in-game menus, co-op, sleep and resume, a docked Deck on an external screen, and starting from Desktop Mode.
+The in-game settings screen (pause menu -> GRAPHICS OPTIONS) was driven with the game's own test pad: every line
+changed, saved, and taken again at the next start.
+
+Not checked yet: missions beyond the tutorial start, in-engine cutscenes, the kryptonite fight, saving, co-op, sleep
+and resume, a docked Deck on an external screen, and starting from Desktop Mode.
 
 ## What works on Linux today
 
 | Feature | How it is set today |
 | --- | --- |
 | Vulkan renderer (the project's native renderer, no Xbox GPU emulation) | always on in the start scripts (`--sr_renderer=native --sr_native_api=vulkan`) |
-| 16:10 picture on the whole 1280x800 Deck screen (HUD and menus stay 16:9 in the middle) | default in `play-superman.sh` (`--sr_aspect=16:10`); `play-superman-16x9.sh` or `SR_ASPECT=16:9` for the original shape |
-| Frame limit | `SR_FPS_LIMIT` (default 30) = `--sr_native_fps_limit` |
-| VSync | on (`--vsync=true`) |
-| FXAA | on (`--sr_native_fxaa=true`) |
-| Anisotropic texture filtering | 16x (`--sr_native_anisotropic_filtering=16`; 2-16, 1 = off, -1 = the game's own) |
+| In-game settings, with the controller, saved in `userdata/settings.ini` | pause menu -> GRAPHICS OPTIONS ([docs/linux/settings-menu.md](docs/linux/settings-menu.md)) |
+| Resolution and display mode (fullscreen or windowed) | in-game settings (after a restart); default 1280x800 fullscreen |
+| 16:10 picture on the whole 1280x800 Deck screen (HUD and menus stay 16:9 in the middle), or the original 16:9 | in-game settings (after a restart); default 16:10. `play-superman-16x9.sh` always starts in 16:9 |
+| Frame limit 30 / 45 / 60 / 90 / unlimited | in-game settings (at once); default 30 |
+| VSync | in-game settings (at once); default on |
+| FXAA | in-game settings (at once); default on |
+| Texture filtering: trilinear or 2x-16x anisotropic | in-game settings (after a restart); default 16x |
+| FPS counter | in-game settings (at once); default off |
 | Paced sound output (steady 5.33 ms clock) | default on Linux; `SR_AUDIO_PACED=0` = the SDK's original SDL output |
-| Window size | `SR_WIDTH` / `SR_HEIGHT` (default 1280 x 800, fullscreen) |
 | Saves | `userdata/` next to the start script, or `SR_USER_DATA`; same layout as the Windows version |
 | Start scripts and a Steam entry | `play-superman.sh` added to Steam as a non-Steam game |
 | The game's own benchmark | `--sr_benchmark=true` ([docs/linux/game-options.md](docs/linux/game-options.md)) |
 
 Not available on Linux today:
 
-- **Render scale and MSAA**: the options exist (`--sr_native_render_scale`, `--sr_native_msaa_samples`), but the
-  Vulkan renderer accepts only `1` for both (and for `--sr_native_shadow_quality` and `--sr_native_bloom_quality`);
-  any other value stops the game with a message. Planned.
-- An in-game settings menu for resolution, aspect, frame rate, antialiasing and upscaling. Planned; today these are
-  set by the start script.
+- **Render scale (supersampling), MSAA and AMD FSR 1**: shown as "coming soon" in the in-game settings. The program
+  options exist (`--sr_native_render_scale`, `--sr_native_msaa_samples`), but the Vulkan renderer accepts only `1`
+  for both (and for `--sr_native_shadow_quality` and `--sr_native_bloom_quality`); any other value stops the game
+  with a message. Planned.
 - Ray-traced shadows and reflections, DLSS and the Windows frame generation: Direct3D 12 / Windows only.
 
 ## Play on the Steam Deck
@@ -106,12 +110,14 @@ There is **no ready-made download yet**. You build the game yourself (on the Dec
    `<play folder>/play-superman.sh` (set the file type to "All Files") -> "Add Selected Programs". In its
    Properties keep "Start in" = the play folder and do **not** set a compatibility tool (no Proton).
 4. Start it from Game Mode. The first picture takes about 12 seconds. Quit with the Steam button -> Exit game.
+5. Settings: during play press START, then GRAPHICS OPTIONS (up/down to choose, left/right to change, B back).
 
 To use saves from the Windows version, copy (do not move) the folder `B13EBABEBABEBABE/` and, if you like,
 `achievements/` from `Documents/superman_returns/` of the Windows install (inside its Proton prefix:
 `pfx/drive_c/users/steamuser/Documents/superman_returns/`) into `<play folder>/userdata/`. Make a backup first.
 
-Settings: [docs/linux/packaging.md](docs/linux/packaging.md#start-scripts). Problems:
+Settings: [docs/linux/settings-menu.md](docs/linux/settings-menu.md) (the in-game screen) and
+[docs/linux/packaging.md](docs/linux/packaging.md#start-scripts) (overrides). Problems:
 [docs/linux/troubleshooting.md](docs/linux/troubleshooting.md).
 
 ## Build on Linux (short version)
@@ -136,8 +142,11 @@ The full steps are in [docs/linux/building.md](docs/linux/building.md). In short
 - 16:10 works only with the Vulkan renderer (the Direct3D 12 renderer keeps 16:9). The HUD and menus stay in the
   16:9 area in the middle. A full-screen textured 2D overlay, if the game draws one, would be stretched by 11 % in
   height. Co-op split screen is laid out for 16:9.
-- 45 FPS does not hold yet (40.5-40.7 FPS in the benchmark scene); 30 is the steady choice on the Deck's 90 Hz
-  screen. Without a limit the speed varies and the first city load shows long frames.
+- 45 FPS does not hold yet (40.5-40.7 FPS in the benchmark scene), and in gameplay the game stays at about 28-30 FPS
+  whatever the limit; 30 is the steady choice on the Deck's 90 Hz screen. Without a limit the speed varies and the
+  first city load shows long frames.
+- Before the in-game settings the Linux build ignored `--vsync` (the option did not exist on Linux) and always
+  presented without VSync. VSync is now a real setting, on by default.
 - A killed game leaves its 4.8 GB guest memory file in `/dev/shm`; the start script removes such files the next time.
 
 ## Game-specific fixes from the original project
@@ -170,7 +179,8 @@ Linux-specific fixes of this fork are described in the [docs/linux/](docs/linux/
 | --- | --- |
 | [docs/linux/building.md](docs/linux/building.md) | toolchain, SDK, code generation, configure and build |
 | [docs/linux/shader-tools.md](docs/linux/shader-tools.md) | the shader translator, the Linux DXC, the shader library and the runtime cache |
-| [docs/linux/packaging.md](docs/linux/packaging.md) | the play folder, the start scripts and their settings, Steam |
+| [docs/linux/settings-menu.md](docs/linux/settings-menu.md) | the in-game settings screen (GRAPHICS OPTIONS), its file and what applies when |
+| [docs/linux/packaging.md](docs/linux/packaging.md) | the play folder, the start scripts and their overrides, Steam |
 | [docs/linux/aspect-16-10.md](docs/linux/aspect-16-10.md) | how the 16:10 mode works and its switches |
 | [docs/linux/audio.md](docs/linux/audio.md) | the paced sound output and the test switches |
 | [docs/linux/performance.md](docs/linux/performance.md) | what was measured on the Deck, and the plan toward 90 FPS |

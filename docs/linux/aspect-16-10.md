@@ -9,7 +9,7 @@ middle of the screen (rows 40 to 760), at the same size and place as in 16:9.
 
 | Switch | Values | Notes |
 | --- | --- | --- |
-| `--sr_aspect` | `16:9` (default of the program), `16:10` | read at start; also a setting in the runtime's `.toml`. The start script `play-superman.sh` uses `16:10` (`SR_ASPECT`). |
+| `--sr_aspect` | `16:9` (default of the program without settings), `16:10` | read at start. On Linux the in-game settings choose it (pause menu -> GRAPHICS OPTIONS -> ASPECT RATIO, after a restart; default 16:10, [settings-menu.md](settings-menu.md)); `SR_ASPECT` or `play-superman-16x9.sh` override it for one start. |
 | `SR_ASPECT_FULL_SCREEN_FILL=0` | test only | full-screen effects drawn after the 3D scene go back to the 16:9 box (the earlier behaviour, for comparisons) |
 
 16:10 needs the native renderer with the Vulkan back end. With any other renderer the log says

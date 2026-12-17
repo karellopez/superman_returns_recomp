@@ -1,0 +1,103 @@
+# The in-game settings (GRAPHICS OPTIONS)
+
+On Linux the graphics settings are chosen inside the game, with the controller, and saved for the next start. There
+is no launcher.
+
+## Open it
+
+1. During play press **START** (the game's pause menu).
+2. Go down to **GRAPHICS OPTIONS** (between AUDIO OPTIONS and QUIT GAME) and press **A**.
+3. **Up / down** (D-pad or left stick) chooses a line, **left / right** changes its value. The last line, **PAGE**,
+   turns to the next page: there are three pages.
+4. **B** goes back to the pause menu, **START** back to the game.
+
+This is the game's own menu screen (the original project adds it to the game's pause menu), so the game handles the
+buttons as in its other option screens: nothing else in the pause menu or in the game reacts to them. It is only in
+the pause menu during play, not on the title screen.
+
+The screen needs the game's `ui.AST` from your game folder: at the first start the program makes a changed copy of
+it (about 90 MB) in `shader_cache/native_apt/` next to the program (or in `~/.cache/superman_returns/` when that
+folder cannot be written). Your game folder is only read. The log line `native APT menu: installed original
+Pause/Toggle assets ...` says that it worked; `native APT menu: unknown UI archive` means a different version of the
+game files, and the entry is then missing.
+
+## What it can change
+
+| Line | Values | When it applies |
+| --- | --- | --- |
+| RESOLUTION * | 1280x800, 1280x720, 1920x1080, 1920x1200, 2560x1440, 3840x2160 and the screen's own size when it is not in the list | after a restart |
+| DISPLAY MODE * | fullscreen, windowed | after a restart |
+| ASPECT RATIO * | 16:10 (the whole Deck screen), 16:9 (the original shape, black bars on the Deck) | after a restart |
+| FPS LIMIT | 30, 45, 60, 90, unlimited | at once |
+| VSYNC | on, off | at once |
+| FXAA | on, off | at once |
+| TEXTURE FILTER * | trilinear, 2x, 4x, 8x, 16x anisotropic | after a restart |
+| FPS COUNTER | off, on (a small counter at the top left) | at once |
+| RENDER SCALE, MSAA, AMD FSR 1 | "coming soon" | not available yet: the lines cannot be changed |
+
+Lines marked with `*` apply at the next start; the note under the list says so. Changes are saved at once. The
+"coming soon" lines are greyed out.
+
+Notes:
+
+- **Resolution** sets the size of the window (in windowed mode) and of the picture handed to the screen. In
+  fullscreen the window always covers the whole screen. The game itself draws at 1280 pixels wide (render scale is
+  not available yet), so on the Deck's own screen 1280x800 is the natural choice; a larger size is for a TV or
+  monitor and costs a little GPU time for the extra scaling.
+- **FPS limit**: above 30 only the drawing gets faster; the game world keeps its own 30 updates a second. In
+  gameplay the game itself stays at about 28-30 FPS on the Deck whatever the limit (the title-screen flyover does go
+  faster), so 30 is the steady choice for now ([performance.md](performance.md)). "Unlimited" with VSync on follows a
+  60 Hz rhythm (the original project's rule); with VSync off it is really unlimited.
+- **VSync off** presents each picture at once (it can tear); **on** waits for the screen's refresh.
+- **Texture filter**: trilinear is the plain filtering without anisotropy; 16x is the sharpest at a slant.
+
+## Where it is saved
+
+`<user data folder>/settings.ini`: with the start scripts that is `userdata/settings.ini` in the play folder, next to
+the saves. The file is written when something is changed in the menu and read at every start. It uses the Windows
+launcher's format (`key=value` lines; lines the menu does not own, and comments, are kept):
+
+```ini
+# Superman Returns settings (written by the in-game GRAPHICS OPTIONS screen)
+resolution=1280x800
+display_mode=Fullscreen
+aspect=16:10
+fps_limit=30
+vsync=true
+antialiasing=FXAA
+texture_filter=Anisotropic16x
+fps_counter=false
+```
+
+`aspect`, `fps_counter` and the values `45`, `90` and `Trilinear` are new to that format; the Windows launcher
+ignores what it does not know. Delete the file to go back to the defaults.
+
+Without the file the game starts with the Steam Deck settings: 1280x800 fullscreen, 16:10, FPS limit 30, VSync on,
+FXAA on, 16x anisotropic filtering, no FPS counter. The log's first `settings:` line shows what was read.
+
+## Overrides
+
+An option given on the command line (or as a `REX_*` environment variable of the runtime) wins over the file for
+that start (the log says `... from the command line (overrides the settings file for this start)`). The runtime's own
+`superman_returns.toml` does not: the file wins over it. The start script gives none of them unless you ask for it with
+`SR_ASPECT`, `SR_FPS_LIMIT` or `SR_WIDTH`/`SR_HEIGHT` ([packaging.md](packaging.md#start-scripts)), and
+`play-superman-16x9.sh` always starts in 16:9. A change made in the menu is still saved, but the override wins again
+at the next start while it is set.
+
+## How it works (for developers)
+
+- The screen is the original project's addition to the game's own pause menu: `tools/graphics/native_graphics_apt.py`
+  derives it at build time from the game's `ui.AST` as a copy/insert recipe (no game data in the repository), and
+  `port/src/graphics/native_apt_menu.cpp` builds the changed file at start and shows it to the game in place of the
+  original. The screen asks the program for each line through the game's `PauseGame` callback with three tagged
+  arguments (label, values, chosen value, and the change).
+- On Linux those answers come from `port/src/graphics/linux_settings.cpp` (the lines above, the file, the start
+  values, the changes made at once, and the small overlay with the FPS counter and the note under the list). Windows
+  keeps the original project's lines (ray tracing, DLSS, API, ...) and its launcher.
+- Changes made at once: the frame limit (`sr_native_fps_limit`, the game's render timer, the vblank pacing and the
+  presentation pacing), VSync (the Vulkan swapchain is made again with the new present mode), FXAA (the pass always
+  exists on Linux and is switched on or off), the FPS counter. The window, the screen shape and the texture samplers
+  are made at start, so those wait for a restart.
+- The runtime defines the `vsync` option in its GPU module, which the Linux build does not link: before this menu the
+  option did not exist on Linux and the game always presented without VSync, whatever the start script asked for.
+  The Linux build now defines it.

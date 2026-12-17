@@ -27,8 +27,10 @@ Design note: [title benchmark design](../upstream-notes/superpowers/specs/2026-1
 
 ## Frame rate and pacing
 
-- `--sr_native_fps_limit=<n>`: frame limit; `0` = no limit (the program's default; the start script uses 30).
-- `--vsync=true|false`.
+- `--sr_native_fps_limit=<n>`: frame limit; `0` = no limit. On Linux the in-game settings choose it (30, 45, 60,
+  90 or unlimited; default 30, [settings-menu.md](settings-menu.md)); a command-line value wins over them.
+- `--vsync=true|false` (on Linux also in the in-game settings; default on). Before the in-game settings the Linux
+  build did not know this option and always presented without VSync.
 - Above 30 FPS only the drawing is faster; the game world keeps its own 30 updates a second, and game time follows
   the clock ([FPS unlock note, English](../upstream-notes/xenia-canary-fps-unlock-2026-10-27.en.md)).
 - `--sr_native_guest_sim_scheduler=true` (off by default, an experiment of the original project): the world also

@@ -13,7 +13,12 @@ Useful lines in `game-*.log`:
 | --- | --- |
 | `sr_aspect=16:10: engine render size 1280x800, ...` | 16:10 is on |
 | `sr_aspect=16:10 needs the native renderer with sr_native_api=vulkan; using 16:9` | 16:10 was asked for but is not possible with this renderer |
+| `settings: <folder>/settings.ini resolution=... fps_limit=... vsync=...` | the in-game settings read at start (`(not there yet: defaults)` = no file yet) |
+| `settings: <key>=<value> from the command line (overrides the settings file for this start)` | an override from the start script's environment or an extra argument |
+| `settings: <key>=<value> (applied at once)` / `(applies after a restart)` | a change made in the GRAPHICS OPTIONS screen, and where it was saved |
+| `native APT menu: installed original Pause/Toggle assets, ...` | the GRAPHICS OPTIONS entry was added to the pause menu |
 | `native Vulkan: FXAA on, anisotropic filtering 16 (device anisotropy enabled)` | the picture options were taken |
+| `native graphics: Canary pacing target=30 vsync=true ...` | the frame limit and VSync in use (`live pacing ...` after a change in the menu) |
 | `paced audio: endpoint '...'` and `paced audio: ... frames played ...` | the paced sound output is running ([audio.md](audio.md)) |
 | `null audio: silent output selected ...` | the silent test output is on (`SR_AUDIO_NULL=1`): no sound by design |
 | `watchdog: no swap for 6 s` once at start | normal: the first picture takes about 12 s |
@@ -32,8 +37,19 @@ Useful lines in `game-*.log`:
   `bloom_quality`): the Vulkan renderer only accepts `1` for these today.
 - In Steam, the entry must not have a compatibility tool (Proton) set: it is a Linux program.
 
-**The picture looks wrong in 16:10.** Try 16:9: `play-superman-16x9.sh`, or the launch option
-`SR_ASPECT=16:9 %command%`. If 16:9 is fine, the problem is in the 16:10 code; a note of the place in the game helps.
+**The pause menu has no GRAPHICS OPTIONS entry.** The log says why: `native APT menu: unknown UI archive` = your
+game files are a different version than the one the screen was made for (the entry is then left out and the game's
+menu file is used unchanged); `native APT menu: no folder ...` or `cannot create ...` = neither
+`shader_cache/native_apt/` next to the program nor `~/.cache/superman_returns/` could be written. The settings file
+still works: edit `userdata/settings.ini` by hand ([settings-menu.md](settings-menu.md#where-it-is-saved)).
+
+**A setting from the menu is not taken at the next start.** Look for a `from the command line` line in the log: an
+override (`SR_ASPECT`, `SR_FPS_LIMIT`, `SR_WIDTH`/`SR_HEIGHT`, an extra argument, `play-superman-16x9.sh`) wins for
+that start. To go back to the defaults, delete `userdata/settings.ini`.
+
+**The picture looks wrong in 16:10.** Try 16:9: pause menu -> GRAPHICS OPTIONS -> ASPECT RATIO 16:9 and restart, or
+`play-superman-16x9.sh`, or the launch option `SR_ASPECT=16:9 %command%`. If 16:9 is fine, the problem is in the
+16:10 code; a note of the place in the game helps.
 Known limits are listed in [aspect-16-10.md](aspect-16-10.md#limits-and-open-points).
 
 **The sound crackles, stutters or is silent.** Try the SDK's original output: launch option
@@ -57,6 +73,10 @@ when the game is not running.
 
 **Long frames without a frame limit.** Without a limit the first city load and the uneven pacing on the 90 Hz screen
 show; use the default limit of 30 ([performance.md](performance.md)).
+
+**A higher FPS limit does not make the game faster.** In gameplay the game itself stays at about 28-30 FPS on the
+Deck whatever the limit (measured in the tutorial street); the title-screen flyover reaches 58-60 at a limit of 60.
+More speed in play is future work ([performance.md](performance.md)).
 
 **Videos or cutscenes play very slowly.** This was a Linux-only bug (page-fault handling) fixed by the QueryProtect
 change; it needs Linux 6.11 or newer for the fast path. `SR_QUERY_PROTECT_PROCMAP=0` switches the fix off (only for
