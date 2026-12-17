@@ -20,6 +20,7 @@
 #include <rex/ui/keybinds.h>
 #include "title_benchmark.h"
 #include "title_benchmark_dialog.h"
+#include "audio_out/null_output.h"
 #include "audio_out/xaudio2_output.h"
 #include <rex/input/input_system.h>
 #include "sr_settings.h"
@@ -50,11 +51,17 @@ class SupermanReturnsApp : public rex::ReXApp {
   // sr_renderer=native (docs/native-port-plan.md) uses the native renderer
   // when the build and the game profile allow it, else xenos.
   void OnPreSetup(rex::RuntimeConfig& config) override {
-    // Native Windows audio output (XAudio2) unless sr_audio_output=sdl; other
-    // systems use the SDK's SDL audio.
+    // Test switch SR_AUDIO_NULL=1: the audio system runs normally but nothing
+    // is played and no audio device is opened (audio_out/null_output.h).
+    // Otherwise: native Windows audio output (XAudio2) unless
+    // sr_audio_output=sdl; other systems use the SDK's SDL audio.
+    if (superman_returns::audio_out::NullAudioSelected()) {
+      config.audio_factory = REX_AUDIO_BACKEND(superman_returns::audio_out::NullAudioSystem);
+    }
 #ifdef _WIN32
-    if (superman_returns::audio_out::XAudio2Selected())
+    else if (superman_returns::audio_out::XAudio2Selected()) {
       config.audio_factory = REX_AUDIO_BACKEND(superman_returns::audio_out::XAudio2AudioSystem);
+    }
 #endif
 
     // Title benchmark: no key or pad may advance the title menu. Tool mode

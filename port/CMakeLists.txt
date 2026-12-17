@@ -86,6 +86,7 @@ set(SUPERMANRETURNS_SOURCES
     src/coop_apt_probe.cpp
     src/xma_fixes.cpp
     src/audio_out/xaudio2_output.cpp
+    src/audio_out/null_output.cpp
     src/sr_settings.cpp
     src/graphics/backend_selection.cpp
     src/sr_preset.cpp
