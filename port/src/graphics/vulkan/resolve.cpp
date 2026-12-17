@@ -30,6 +30,9 @@ ResolvePlan PlanResolveRegion(const guest::ResolvePacket& packet,const guest::Su
   out.destination_size={(fetch[2]&8191)+1,((fetch[2]>>13)&8191)+1,1};
   out.destination_layers=out.dimension==3?6:((fetch[1]&(1<<10))?((fetch[2]>>26)+1):1);
   if(out.dimension==3 && (fetch[2]>>26)!=5) return fail("Cube resolve must contain six faces");
+  // sr_aspect=16:10 (render_packet.cpp): keep every row of an 800-row source in its 1280x720 texture.
+  if(packet.grow_destination && out.dimension==1 && out.destination_layers==1 && !packet.level)
+    out.destination_size.height=std::max(out.destination_size.height,source.geometry.height);
   out.destination_mips=((fetch[4]>>6)&15)+1;
   if(out.destination_mips>std::bit_width(std::max(out.destination_size.width,out.destination_size.height)) || packet.level>=out.destination_mips || packet.slice>=out.destination_layers) return fail("Resolve mip/layer exceeds destination");
   out.destination_mip=packet.level;out.destination_layer=packet.slice;

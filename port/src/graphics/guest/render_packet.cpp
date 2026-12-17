@@ -1,4 +1,5 @@
 #include "render_packet.h"
+#include "../../aspect_mode.h"
 #include "../../native_renderer/game_profile.h"
 #include "../../native_renderer/pm4_mirror.h"
 #include "../fixed16_color.h"
@@ -116,10 +117,19 @@ BufferUpdate Buffer(const CapturedMemory &m, const BufferPlan &plan) {
 SurfaceDesc Surface(const CapturedMemory &m, uint32_t object, bool depth) {
   if (!object)
     return {};
-  return {object, depth,
-          DecodeSurfaceGeometry(U32(m, Address(object, 0x18)),
-                                U32(m, Address(object, 0x1c)),
-                                U32(m, Address(object, 0x24)), depth)};
+  SurfaceDesc out{object, depth,
+                  DecodeSurfaceGeometry(U32(m, Address(object, 0x18)),
+                                        U32(m, Address(object, 0x1c)),
+                                        U32(m, Address(object, 0x24)), depth)};
+  // sr_aspect=16:10: the engine renders its 3D at 1280x800, but some of its
+  // full-screen surfaces (the composite with the menus/HUD) are fixed at
+  // 1280x720. Keep them 1280x800 on the host.
+  if (aspect::Wide() && out.geometry.width == aspect::kGuestWidth &&
+      out.geometry.height == aspect::kGuestHeight169) {
+    out.geometry.height = aspect::kGuestHeight1610;
+    out.grown = true;
+  }
+  return out;
 }
 template<class State>
 void DeviceState(DrawPacket &d, uint32_t device,const State &mirror) {
@@ -498,6 +508,12 @@ bool DecodeCapturedPacket(const WorkBatch &batch, const WorkCmd &cmd,
       }
       if(r.destination)
         for(uint32_t i=0;i<6;++i) r.destination_fetch[i]=U32(memory,Address(r.destination,0x1c+i*4));
+      if(aspect::Wide() && r.destination && !r.level && r.source_surface.geometry.height==aspect::kGuestHeight1610) {
+        const auto& f=r.destination_fetch;
+        const bool texture_2d=(f[0]&3)==2 && ((f[5]>>9)&3)==1 && !(f[1]&(1<<10));
+        r.grow_destination=texture_2d && (f[2]&8191)+1==aspect::kGuestWidth &&
+            ((f[2]>>13)&8191)+1==aspect::kGuestHeight169;
+      }
       out = std::move(r);
       return true;
     }

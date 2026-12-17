@@ -27,6 +27,9 @@ struct SurfaceDesc {
   ResourceId id = 0;
   bool depth = false;
   SurfaceGeometry geometry{};
+  // sr_aspect=16:10: a 1280x720 guest surface kept as 1280x800 (its EDRAM
+  // footprint stays the guest's). Draws laid out for 720 rows are mapped onto it.
+  bool grown = false;
 };
 struct DrawPacket {
   struct ReplayStorageTag {};
@@ -93,6 +96,8 @@ struct ResolvePacket {
   SurfaceDesc source_surface;
   SurfaceDesc clear_color_surface,clear_depth_surface;
   std::array<uint32_t,6> destination_fetch{};
+  // sr_aspect=16:10: an 800-row source resolved into a 1280x720 texture keeps all 800 rows.
+  bool grow_destination=false;
   CapturedMemory memory;
 };
 struct SwapPacket {
