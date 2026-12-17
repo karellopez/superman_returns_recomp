@@ -1,74 +1,79 @@
 # tools/
 
-Scripts de apoio ao projeto. Rode-os da raiz do repositório (por exemplo, `powershell -File tools\bench\bench_api.ps1 ...`).
+Helper scripts of the project. Run them from the repository root (for example
+`powershell -File tools\bench\bench_api.ps1 ...`).
 
-## Raiz de `tools/`: compilar, preparar e publicar
+> Most of these tools come from the original project and were written for Windows (PowerShell, Visual Studio, the
+> Windows build). This fork does not use or test the PowerShell tools. The Linux scripts are in
+> [`scripts/linux/`](../scripts/linux/README.md); of the tools below, the Linux build uses the Python shader tools in
+> `shaders/` (through `scripts/linux/`) and `analysis/frame_timeline_report.py`.
 
-Ficam aqui porque o `build.cmd`, os CMake e o código os chamam por caminho.
+## Root of `tools/`: build, prepare and publish
 
-| Script | Para que serve |
+They are here because `build.cmd`, the CMake files and the code call them by path.
+
+| Script | What it is for |
 | --- | --- |
-| `dev_env.ps1` | Carrega o ambiente do Visual Studio e o clang/cmake/ninja do projeto na sessão PowerShell (`. .\tools\dev_env.ps1`), para compilar os testes. |
-| `setup_gpu_source.ps1` | Baixa o código gráfico do ReXGlue v0.10.0 para `.tools/`; o renderer nativo precisa dele. |
-| `setup_vulkan.ps1`, `setup_lsfg.ps1` | Baixam os cabeçalhos Vulkan v1.3.290 para `.tools/vulkan-headers`. São quase iguais; cada um é citado por um CMake (Vulkan e LSFG). |
-| `build_launcher.ps1` | Compila o launcher WPF (.NET) na pasta do jogo e espelha em `artifacts/launcher`. |
-| `build_vulkan.ps1`, `build_vulkan_m2.ps1` | Compilam a base Vulkan avulsa e preparam o emissor de shaders (XenosRecomp) do M2. |
-| `verify_vulkan_m3.ps1` | Roda as suítes nativa, Vulkan e de texturas, os scripts de shader e os testes do launcher. |
-| `native_validate.ps1` | Roteiro de validação do renderer nativo na sua máquina ([`docs/upstream-notes/native-port-plan.md`](../docs/upstream-notes/native-port-plan.md)). |
-| `package_release.ps1`, `publish_release.ps1` | Montam o ZIP de distribuição e o publicam (branch `builds` e release do GitHub). Publicar é deliberado. |
-| `clean.ps1` | Apaga o que é gerado e recriável (veja abaixo). |
-| `shaders/` | Corpus de shaders: extração, tradução, empacotamento e validação (`build_corpus.ps1` é a porta de entrada). |
-| `release/` | Arquivos que entram no pacote de distribuição (LEIAME, avisos, scripts de execução). |
+| `dev_env.ps1` | Loads the Visual Studio environment and the project's clang/cmake/ninja into the PowerShell session (`. .\tools\dev_env.ps1`), to build the tests. |
+| `setup_gpu_source.ps1` | Downloads the graphics code of ReXGlue v0.10.0 into `.tools/`; the native renderer needs it. |
+| `setup_vulkan.ps1`, `setup_lsfg.ps1` | Download the Vulkan headers v1.3.290 into `.tools/vulkan-headers`. They are almost the same; each is referenced by one CMake file (Vulkan and LSFG). |
+| `build_launcher.ps1` | Builds the WPF (.NET) launcher into the game folder and mirrors it in `artifacts/launcher`. |
+| `build_vulkan.ps1`, `build_vulkan_m2.ps1` | Build the standalone Vulkan base and prepare the M2 shader emitter (XenosRecomp). |
+| `verify_vulkan_m3.ps1` | Runs the native, Vulkan and texture suites, the shader scripts and the launcher tests. |
+| `native_validate.ps1` | Validation script for the native renderer on your machine ([`docs/upstream-notes/native-port-plan.md`](../docs/upstream-notes/native-port-plan.md)). |
+| `package_release.ps1`, `publish_release.ps1` | Build the distribution ZIP and publish it (the `builds` branch and a GitHub release). Publishing is deliberate. |
+| `clean.ps1` | Deletes what is generated and can be made again (see below). |
+| `shaders/` | Shader corpus: extraction, translation, packaging and validation (`build_corpus.ps1` is the entry point on Windows). |
+| `release/` | Files that go into the Windows distribution package (LEIAME, notices, start scripts). |
 
-## `bench/`: medir desempenho
+## `bench/`: measure performance
 
-| Script | Para que serve |
+| Script | What it is for |
 | --- | --- |
-| `bench_api.ps1` | Roda o `bench.ps1` com os argumentos que o launcher passa para uma API (`-Api vulkan` ou `d3d12`); `-Profile` liga o perfil do Vulkan e `-Timeline` grava a linha do tempo por quadro e imprime o estágio limitante; `-Timeline -TimelineDetail` liga também os contadores finos do front-end da thread do jogo (`SR_FRAME_TIMELINE_DETAIL=1`). É o ponto de partida. |
-| `bench.ps1` | Inicia o jogo, começa um jogo novo e mede o FPS parado e andando. Só mede com o HUD de gameplay visível. Linhas em `logs/bench_results.csv`. |
-| `bench_hud.ps1` | Detecção do HUD (duas barras finas, azul e vermelha) usada pelo `bench.ps1`; teste em `tests/tools/test_bench_hud.ps1`. |
-| `image_gate.ps1`, `image_gate_lib.ps1` | Gate de imagem: compara o screenshot do instante em que o HUD é detectado (`logs/bench_<Nome>_start.png`) com a referência local `artifacts/golden/start.png` em duas camadas: PSNR + distância de histograma globais, folgados (>= 17 dB, <= 0,40; só pegam quadro preto/embaralhado), e regiões fixas em frações da imagem (logo do HUD, barras azul e vermelha do HUD, capa do Superman) por diferença da cor média, da cromaticidade (razões R/G/B; pega canais trocados e mudança de matiz mesmo na cena escura) e, no logo, PSNR. O ângulo da câmera na abertura da fase varia entre execuções, então o fundo não é comparado de perto. Limites calibrados com 8 screenshots bons e verificados com negativos (canais permutados, preto, HUD/personagem apagados, matiz girado). `bench_api.ps1 -Gate record` grava a referência numa build boa; `-Gate check` compara e grava os valores por região em `logs/bench_gate.csv` (com cabeçalho). Não pega diferenças de poucos pixels no cenário. Teste em `tests/tools/test_image_gate.ps1`. |
-| `vulkan_profile_summary.ps1` | Resume um log gravado com `SR_VULKAN_PROFILE=1`: custo por estágio da gravação e da captura de texturas. |
-| `post_effects_check.ps1`, `post_effects_trace.py` | Teste A/B do `sr_post_effects` (bloom e raios de luz). |
-| `render_scale_check.ps1` | Compara 100, 75 e 50% de resolução interna. |
-| `bisect_codegen_flags.ps1` | Testa uma a uma as opções de registrador do codegen. |
-| `bench_defaults_tmp.ps1` | Versão antiga do bench, das medições do [`checkpoint3`](../docs/upstream-notes/checkpoints/checkpoint3.md). |
+| `bench_api.ps1` | Runs `bench.ps1` with the arguments the launcher passes for an API (`-Api vulkan` or `d3d12`); `-Profile` turns on the Vulkan profile and `-Timeline` records the per-frame timeline and prints the limiting stage; `-Timeline -TimelineDetail` also turns on the fine counters of the game thread's front end (`SR_FRAME_TIMELINE_DETAIL=1`). It is the starting point. |
+| `bench.ps1` | Starts the game, begins a new game and measures FPS standing still and moving. It only measures with the gameplay HUD visible. Lines in `logs/bench_results.csv`. |
+| `bench_hud.ps1` | HUD detection (two thin bars, blue and red) used by `bench.ps1`; test in `tests/tools/test_bench_hud.ps1`. |
+| `image_gate.ps1`, `image_gate_lib.ps1` | Image gate: compares the screenshot taken when the HUD is detected (`logs/bench_<Name>_start.png`) with the local reference `artifacts/golden/start.png` in two layers: global PSNR + histogram distance, loose (>= 17 dB, <= 0.40; they only catch a black or scrambled frame), and fixed regions as fractions of the image (HUD logo, blue and red HUD bars, Superman's cape) by mean colour difference, chromaticity (R/G/B ratios; catches swapped channels and hue changes even in the dark scene) and, for the logo, PSNR. The camera angle at the start of the level varies between runs, so the background is not compared closely. Limits calibrated with 8 good screenshots and checked with negatives (permuted channels, black, HUD/character removed, rotated hue). `bench_api.ps1 -Gate record` writes the reference on a good build; `-Gate check` compares and writes the per-region values to `logs/bench_gate.csv` (with a header). It does not catch differences of a few pixels in the scenery. Test in `tests/tools/test_image_gate.ps1`. |
+| `vulkan_profile_summary.ps1` | Summarises a log written with `SR_VULKAN_PROFILE=1`: cost per stage of recording and of the texture capture. |
+| `post_effects_check.ps1`, `post_effects_trace.py` | A/B test of `sr_post_effects` (bloom and light rays). |
+| `render_scale_check.ps1` | Compares 100, 75 and 50% internal resolution. |
+| `bisect_codegen_flags.ps1` | Tests the codegen's register options one at a time. |
+| `bench_defaults_tmp.ps1` | Old version of the bench, from the measurements of [`checkpoint3`](../docs/upstream-notes/checkpoints/checkpoint3.md). |
 
-## `analysis/`: capturar e analisar
+## `analysis/`: capture and analyse
 
-| Script | Para que serve |
+| Script | What it is for |
 | --- | --- |
-| `capture_frame.ps1` | Captura um quadro com o RenderDoc. |
-| `capture_gpu_trace.ps1`, `gpu_trace_report.py` | Capturam e resumem o trace de GPU do processador de comandos do projeto. |
-| `gpu_pass_probe_report.py`, `gpu_shader_inventory.py` | Resumem o probe de passes e inventariam os dumps de shaders Xenos. |
-| `rdc_dump_target.py`, `rdc_gpu_profile.py`, `rdc_inspect_pass.py`, `rdc_mesh_probe.py` | Scripts para rodar dentro do `qrenderdoc` (`--python`). |
-| `find_missing_funcs.py`, `find_spin_loops.py` | Procuram funções que a análise estática não achou e laços de espera ativa no código gerado. |
-| `xex_libraries.py`, `inspect_lsfg_dll.py` | Leem metadados do `default.xex` e da `Lossless.dll`, sem copiar dados para o repositório. |
-| `native_ab_compare.py` | Compara dumps A/B do renderer nativo com o Xenos (PSNR). |
-| `trace_functions.py` | Gera cópias instrumentadas (chamadas e escritas) de funções do código gerado, para o *lockstep shadow* das reescritas nativas, em `port/generated/traced/` (ignorado pelo git, porque é derivado do jogo). Rode antes de usar `SR_NATIVE_LAYER_WALK=2`. Detalhes em [native-demo-ports-2026-11-16.md](../docs/upstream-notes/native-demo-ports-2026-11-16.md). |
-| `ghidra/ExportDecomp.java` | Script do Ghidra 12.1.3 (modo headless, com XEXLoaderWV) que exporta a descompilação de funções escolhidas. Antes, desmarca como "não retorna" os helpers `__savegprlr`/`__restgprlr`. A linguagem `PowerPC:BE:64:A2ALT` não decodifica VMX128, então funções vetoriais saem truncadas; para elas, a referência continua sendo o C++ gerado. Uso em [native-guest-rewrites-2026-11-16.md](../docs/upstream-notes/native-guest-rewrites-2026-11-16.md). |
-| `frame_timeline_report.py` | Lê o CSV de `SR_FRAME_TIMELINE` e imprime FPS, 1% low, tempo ocupado/bloqueado por estágio e a fração de quadros em que cada estágio foi o limitante. Teste em `tests/tools/test_frame_timeline_report.py`. |
+| `capture_frame.ps1` | Captures a frame with RenderDoc. |
+| `capture_gpu_trace.ps1`, `gpu_trace_report.py` | Capture and summarise the GPU trace of the project's command processor. |
+| `gpu_pass_probe_report.py`, `gpu_shader_inventory.py` | Summarise the pass probe and list the Xenos shader dumps. |
+| `rdc_dump_target.py`, `rdc_gpu_profile.py`, `rdc_inspect_pass.py`, `rdc_mesh_probe.py` | Scripts to run inside `qrenderdoc` (`--python`). |
+| `find_missing_funcs.py`, `find_spin_loops.py` | Look for functions the static analysis did not find, and for busy-wait loops in the generated code. |
+| `xex_libraries.py`, `inspect_lsfg_dll.py` | Read metadata of `default.xex` and of `Lossless.dll`, without copying data into the repository. |
+| `native_ab_compare.py` | Compares A/B dumps of the native renderer with Xenos (PSNR). |
+| `trace_functions.py` | Makes instrumented copies (calls and writes) of functions of the generated code, for the *lockstep shadow* of the native rewrites, in `port/generated/traced/` (ignored by git, because it is derived from the game). Run it before using `SR_NATIVE_LAYER_WALK=2`. Details in [native-demo-ports-2026-11-16.md](../docs/upstream-notes/native-demo-ports-2026-11-16.md). |
+| `ghidra/ExportDecomp.java` | Ghidra 12.1.3 script (headless mode, with XEXLoaderWV) that exports the decompilation of chosen functions. First it unmarks the helpers `__savegprlr`/`__restgprlr` as "does not return". The language `PowerPC:BE:64:A2ALT` does not decode VMX128, so vector functions come out truncated; for those, the generated C++ stays the reference. Usage in [native-guest-rewrites-2026-11-16.md](../docs/upstream-notes/native-guest-rewrites-2026-11-16.md). |
+| `frame_timeline_report.py` | Reads the CSV of `SR_FRAME_TIMELINE` and prints FPS, 1% low, busy/blocked time per stage and the share of frames in which each stage was the limit. Test in `tests/tools/test_frame_timeline_report.py`. |
 
-## Pré-shaders Vulkan e WebAssembly
+## Vulkan pre-shaders and WebAssembly
 
-`shaders/make_vulkan_preshaders.py` compila o corpus local com o contrato do runtime,
-gera `superman_returns_vulkan.srvk` e um relatório e aceita `--install <pasta>`.
-`shaders/verify_vulkan_preshaders.py <arquivo>` confere o formato e reconstitui
-independentemente os metadados de cada SPIR-V. Dados do jogo ficam locais.
+`shaders/make_vulkan_preshaders.py` compiles the local corpus with the runtime's contract, writes
+`superman_returns_vulkan.srvk` and a report, and accepts `--install <folder>`.
+`shaders/verify_vulkan_preshaders.py <file>` checks the format and independently rebuilds the metadata of each
+SPIR-V. Game data stays local.
 
-`shaders/build_wasm.ps1` reproduz o emissor Vulkan com Emscripten 4.0.23 e obtém
-o DXC WebAssembly genérico com revisão e SHA-256 fixos. Os módulos em `docs/upstream-notes/wasm`
-são ferramentas sem dados do jogo. `shaders/generate_wasm_preshaders.mjs <game>`
-exercita o mesmo fluxo da página em Node. Testes: `node --test tests/web/vulkan-preshaders.test.mjs`.
-Veja [cobertura e instruções](../docs/upstream-notes/vulkan-preshaders.md).
+`shaders/build_wasm.ps1` reproduces the Vulkan emitter with Emscripten 4.0.23 and fetches the generic WebAssembly DXC
+at a fixed revision and SHA-256. The modules in `docs/upstream-notes/wasm` are tools without game data.
+`shaders/generate_wasm_preshaders.mjs <game>` runs the same flow as the installer page in Node. Tests:
+`node --test tests/web/vulkan-preshaders.test.mjs`.
+See [coverage and instructions](../docs/upstream-notes/vulkan-preshaders.md).
 
-## Replay experimental: matriz de CPU
+## Experimental replay: CPU matrix
 
-`SR_NATIVE_REPLAY_THREADS` ausente mantém o serial direto. `1` seleciona agora o
-caminho preparado com um participante; `2`–`8` incluem o chamador e workers
-persistentes. `SR_NATIVE_REPLAY_SCHEDULING=contiguous|interleaved` mantém a ordem
-de publicação. Valores inválidos emitem aviso e usam fallback seguro. D3D12
-continua direto. Nenhuma dessas opções muda o padrão.
+Without `SR_NATIVE_REPLAY_THREADS` the direct serial path is kept. `1` now selects the prepared path with one
+participant; `2`–`8` include the caller and persistent workers. `SR_NATIVE_REPLAY_SCHEDULING=contiguous|interleaved`
+keeps the publication order. Invalid values print a warning and use a safe fallback. D3D12 stays direct. None of
+these options changes the default.
 
 ```powershell
 powershell -NoProfile -File tools/bench/cpu_matrix.ps1 -Phase Isolated -Name rb_preview -Runs 10 -BatchCommands 32 -PlanOnly
@@ -77,43 +82,38 @@ build/tests-native/sr_replay_storage_bench.exe --device --vary-banks --batch-dra
 python tools/analysis/replay_balance_report.py --matrix artifacts/native-renderer-performance/rb_iso32/manifest.json --seed 20261021 --json=rb_iso32.json
 ```
 
-O benchmark mantém dez rodadas internas, descarta duas e verifica checksum.
-A unidade independente é o processo: dez ou vinte blocos por variante,
-alternando a ordem direta/reversa. Lotes 32/256 e limites 30/60 são estratos
-separados. O manifesto preserva revisão, patch, hashes, ordem, arquivos e falhas.
-Nomes existentes são recusados; `-PlanOnly` não cria arquivos nem processos.
-Use `-Action Library` para carregar as funções de teste sem iniciar rodadas.
+The benchmark keeps ten internal rounds, drops two and checks a checksum. The independent unit is the process: ten or
+twenty blocks per variant, alternating direct/reverse order. Batches of 32/256 and limits of 30/60 are separate
+strata. The manifest keeps the revision, patch, hashes, order, files and failures. Existing names are refused;
+`-PlanOnly` creates no files or processes. Use `-Action Library` to load the test functions without starting rounds.
 
-`cpu_matrix.ps1 -Phase Game -Name rb_game -Exe <exe> -Variants direct,contiguous-4,interleaved-4`
-exige lista explícita. Em Windows PowerShell, passe arrays ao invocar o script
-com `&`/dot-source ou use `powershell -Command`, pois `-File` não expande listas.
-O jogo usa `SR_BENCH_INPUT`, aquecimento mínimo de 25 s e janelas de 20 s idle e
-forward. O executor não controla a UI do Windows. Acompanhe `request.json` em
-cada pasta de run: Computer Use deve ativar a janela e iniciar New Game; em
-`await-gameplay`, salvar `gameplay.png` com HUD e executar `bench_replay.ps1
--Action Gameplay -Directory <run>`. Após os 25 s de aquecimento em gameplay, em
-`await-ready`, salvar uma captura nova `start.png` e executar `bench_replay.ps1 -Action Ready
--Directory <run>`; em `await-end`, salvar `end.png` e executar `-Action End`.
-`-Action Input -Buttons 16|4096 -Milliseconds 700` envia Start/A pela API do jogo.
-As capturas precisam de HUD e timestamps próximos das janelas. O gate existente
-compara `start.png` à referência boa, sem sobrescrevê-la ou relaxar limites.
-Timeout, gate, processo encerrado e trace inválido ficam registrados como falhas.
-O término alcança somente o PID, caminho e instante de início da instância criada.
+`cpu_matrix.ps1 -Phase Game -Name rb_game -Exe <exe> -Variants direct,contiguous-4,interleaved-4` needs an explicit
+list. In Windows PowerShell, pass arrays when calling the script with `&`/dot-source or use `powershell -Command`,
+because `-File` does not expand lists. The game uses `SR_BENCH_INPUT`, a minimum warm-up of 25 s and windows of 20 s
+idle and forward. The runner does not control the Windows UI. Follow `request.json` in each run folder: an operator
+must activate the window and start New Game; at `await-gameplay`, save `gameplay.png` with the HUD and run
+`bench_replay.ps1 -Action Gameplay -Directory <run>`. After the 25 s of warm-up in gameplay, at `await-ready`, save a
+new capture `start.png` and run `bench_replay.ps1 -Action Ready -Directory <run>`; at `await-end`, save `end.png` and
+run `-Action End`. `-Action Input -Buttons 16|4096 -Milliseconds 700` sends Start/A through the game's API.
+The captures need the HUD and timestamps close to the windows. The existing gate compares `start.png` with the good
+reference, without overwriting it or relaxing limits. Timeout, gate, an ended process and an invalid trace are
+recorded as failures. Ending reaches only the PID, path and start time of the instance that was created.
 
-Rodadas limpas desligam profile e timeline; `-StageTiming` usa as três flags
-necessárias para `<timeline>.replay.csv`. Nunca misture ambas na aceitação.
-Latência por quadro soma lotes sequenciais; a soma dos tempos de shards se
-sobrepõe e não mede CPU do sistema. O relatório inclui p50/p95/p99 por quadro
-somente com timeline instrumentada. Leituras periódicas de FPS são descritivas,
-não fornecem 1% low. O bootstrap pareado usa processos por bloco, com semente
-fixa, e mantém falhas/execuções sem par visíveis. Sem ganho convincente, preserve
-o serial direto. A instrumentação e o fluxo pela API de input têm custo próprio.
-Swaps ausentes, timelines vazias/duplicadas e cenários instrumentados sem
-quadros utilizáveis invalidam a análise. Modo, participantes, scheduling e lote
-devem corresponder aos valores efetivos no JSON/log/CSV, não apenas ao rótulo.
+Clean rounds turn profile and timeline off; `-StageTiming` uses the three flags needed for `<timeline>.replay.csv`.
+Never mix both in acceptance. Per-frame latency adds up sequential batches; the sum of shard times overlaps and does
+not measure the system's CPU. The report includes p50/p95/p99 per frame only with an instrumented timeline. Periodic
+FPS readings are descriptive and do not give a 1% low. The paired bootstrap uses processes per block, with a fixed
+seed, and keeps failures/unpaired runs visible. Without a convincing gain, keep the direct serial path. The
+instrumentation and the flow through the input API have their own cost. Missing swaps, empty/duplicated timelines and
+instrumented scenarios without usable frames invalidate the analysis. Mode, participants, scheduling and batch must
+match the effective values in the JSON/log/CSV, not only the label.
 
-## Limpeza
+## Cleaning up
 
-`tools\clean.ps1` mostra, sem apagar, o que ocuparia espaço e pode ser recriado: logs e screenshots, caches e builds de teste avulsos. Para apagar, passe `-Apply`; os grupos são `-Logs`, `-Caches` e `-TestBuilds`.
+`tools\clean.ps1` shows, without deleting, what takes space and can be made again: logs and screenshots, caches and
+loose test builds. To delete, pass `-Apply`; the groups are `-Logs`, `-Caches` and `-TestBuilds`.
 
-Ele nunca toca em `.tools/`, `game/`, `artifacts/`, no executável do jogo (`port/out/build`), em `logs/bench_results.csv`, em `port/logs` nem nas pastas de dumps de shaders em `logs/` (`native_shaders`, `rt_corpus*`, `rt_shaders*`, `runtime_shaders`), nem em `build/vulkan-m2` e `build/vulkan-m3-runtime` (o tradutor de shaders e o cache do Vulkan em desenvolvimento). Tudo isso é entrada do `build_corpus.ps1` ou do jogo.
+It never touches `.tools/`, `game/`, `artifacts/`, the game executable (`port/out/build`), `logs/bench_results.csv`,
+`port/logs`, the shader dump folders in `logs/` (`native_shaders`, `rt_corpus*`, `rt_shaders*`, `runtime_shaders`),
+or `build/vulkan-m2` and `build/vulkan-m3-runtime` (the shader translator and the Vulkan cache under development).
+All of these are input of `build_corpus.ps1` or of the game.

@@ -1,65 +1,65 @@
-# Launcher Windows
+# Windows launcher (Windows only, from upstream)
 
-GUI WPF com seletor **Idioma / Language** para **Português (Brasil)** e **English**.
-A troca é imediata e salva a preferência para a próxima execução. Instalações e
-preferências antigas continuam em português por padrão. Restaurar a qualidade
-original preserva o idioma escolhido. O seletor altera apenas o launcher.
-Inicia o renderer
-nativo com a API escolhida: Direct3D 12 (padrão e recomendado) ou Vulkan (experimental)
-(`--sr_native_api`). Preferências de API já salvas são respeitadas.
-Com Vulkan, escala interna, FXAA, MSAA, sombras e filtro anisotrópico ficam no padrão do jogo.
-O launcher só envia `--sr_native_gpu_luid` quando uma GPU específica foi escolhida: um argumento
-`--opção=` vazio faz o parser do engine ler o argumento seguinte como valor.
+> This launcher comes from the original project
+> ([MrPowerUp82/superman_returns_recomp](https://github.com/MrPowerUp82/superman_returns_recomp)). It is a Windows
+> (.NET 8 WPF) program, it is not built or used on Linux, and this fork does not change it. On Linux and the Steam
+> Deck the game is started with the start scripts in `scripts/linux/`; see the [README](../README.md) and
+> [docs/linux/packaging.md](../docs/linux/packaging.md). The text below is an English translation of the original
+> author's description.
 
-Oferece resolução, tela cheia sem bordas/janela, GPU DXGI, teclado/mouse ou controle,
-escala interna, FXAA, filtro de texturas, sombras, MSAA, VSync e limite de FPS.
-Sem limite nativo é o padrão para novas preferências; 30/60/120 FPS continuam
-selecionáveis. O modo sem limite usa VSync desligado, como no Xenia Canary.
-Preferências salvas e a opção explícita de ligar VSync são respeitadas; ligar
-VSync com limite zero restaura a cadência original. O FPS real acima de 30
-ainda depende do custo do jogo e precisa de validação.
-A escala interna no D3D12 nativo aceita 50% (640x360) e 75% (960x540),
-além de 100% e valores superiores. O renderizador dimensiona os alvos e resolves
-no host e preserva o tamanho lógico 1280x720, inclusive na composição e no HUD.
-A opção de redução no Xenos continua incompatível e o launcher impede iniciá-la;
-o Vulkan mantém 100% por enquanto. A resolução da janela é independente da
-resolução interna e pode ser ampliada pelo apresentador.
+WPF GUI with a **Idioma / Language** selector for **Português (Brasil)** and **English**. The switch is immediate and
+the choice is saved for the next start. Older installs and preferences stay in Portuguese by default. Restoring the
+original quality keeps the chosen language. The selector changes only the launcher.
+It starts the native renderer with the chosen API: Direct3D 12 (default and recommended) or Vulkan (experimental)
+(`--sr_native_api`). API preferences that are already saved are respected.
+With Vulkan, internal scale, FXAA, MSAA, shadows and anisotropic filtering stay at the game's defaults.
+The launcher sends `--sr_native_gpu_luid` only when a specific GPU was chosen: an empty `--option=` argument makes the
+engine's parser read the next argument as its value.
 
-Detecta o executável e a pasta `game` ou permite selecioná-los. Valida `default.xex`
-e `DATA` antes de iniciar. As preferências ficam em
-`%LOCALAPPDATA%\SupermanReturns\launcher\<identificador-da-instalação>.ini`.
-O jogo grava `logs/game.log` ao lado do executável.
+It offers resolution, borderless fullscreen/window, DXGI GPU, keyboard/mouse or controller, internal scale, FXAA,
+texture filtering, shadows, MSAA, VSync and FPS limit.
+No native limit is the default for new preferences; 30/60/120 FPS can still be selected. The unlimited mode uses
+VSync off, as in Xenia Canary. Saved preferences and an explicit choice to turn VSync on are respected; turning VSync
+on with a zero limit restores the original pacing. The real FPS above 30 still depends on the game's cost and needs
+validation.
+The internal scale in native D3D12 accepts 50% (640x360) and 75% (960x540), as well as 100% and higher values. The
+renderer sizes the targets and resolves on the host and keeps the logical size 1280x720, including in the
+composition and the HUD. The reduction option in Xenos is still incompatible and the launcher prevents starting it;
+Vulkan keeps 100% for now. The window resolution is independent of the internal resolution and can be scaled up by
+the presenter.
 
-**Cooperativo — 2 jogadores (experimental)** inicia uma instância com tela
-dividida. Conecte dois controles antes de clicar em **JOGAR** e carregue um save
-em Metropolis. Quando P1 receber o controle no mundo, o segundo Superman é criado
-automaticamente e vinculado ao segundo controle (porta interna 1). Não exige
-PowerShell, scripts externos nem entradas simuladas. O save usado é o normal do
-jogo; o launcher não o substitui pelo save do probe.
+It detects the executable and the `game` folder, or lets you select them. It validates `default.xex` and `DATA`
+before starting. Preferences are stored in
+`%LOCALAPPDATA%\SupermanReturns\launcher\<install-identifier>.ini`.
+The game writes `logs/game.log` next to the executable.
 
-Esse modo seleciona Nativo + Direct3D 12, escala interna de 100%, DLSS e geração
-de quadros desligados. As escolhas de jogo solo ficam guardadas e retornam ao
-desmarcar a opção. O benchmark usa as configurações solo. A entrada automática
-acontece uma vez por execução; transições de fase e morte/respawn continuam
-experimentais. Para reiniciar uma sessão, feche o jogo e abra pelo launcher.
+**Co-op — 2 players (experimental)** starts one instance with split screen. Connect two controllers before clicking
+**JOGAR** (PLAY) and load a save in Metropolis. When P1 gets control in the world, the second Superman is created
+automatically and bound to the second controller (internal port 1). It needs no PowerShell, external scripts or
+simulated input. The save used is the game's normal one; the launcher does not replace it with the probe's save.
 
-O botão **BENCHMARK** inicia o sobrevoo da cidade da tela de título com as opções
-escolhidas, mede após 5 s de aquecimento por 60 s e exibe os resultados ao final.
-Os resultados também são salvos em JSON e CSV na pasta `benchmarks`.
-Para execução sem janela visível, use `--sr_benchmark_headless=true` no executável.
+This mode selects Native + Direct3D 12, 100% internal scale, DLSS and frame generation off. The single-player choices
+are kept and come back when the option is unticked. The benchmark uses the single-player settings. The automatic join
+happens once per run; level transitions and death/respawn are still experimental. To restart a session, close the
+game and open it from the launcher.
 
-A GPU selecionada é enviada pelo LUID do DXGI e resolvida dentro do processo do jogo,
-pois a preferência gráfica do Windows pode mudar a ordem dos adaptadores por aplicativo.
-Esse controle exige uma build que reconheça `sr_native_gpu_luid`; use o jogo do mesmo pacote.
+The **BENCHMARK** button starts the title-screen city flyover with the chosen options, measures for 60 s after a 5 s
+warm-up and shows the results at the end. The results are also saved as JSON and CSV in the `benchmarks` folder.
+For a run without a visible window, use `--sr_benchmark_headless=true` on the executable.
 
-Compilar requer Windows e .NET 8 SDK:
+The selected GPU is sent by its DXGI LUID and resolved inside the game process, because the Windows graphics
+preference can change the adapter order per application.
+This control needs a build that knows `sr_native_gpu_luid`; use the game from the same package.
+
+Building needs Windows and the .NET 8 SDK:
 
 ```powershell
 powershell -File tools/build_launcher.ps1
 dotnet run --project tests/launcher/LauncherChecks.csproj -c Release
 ```
 
-O launcher é gerado na mesma pasta do executável do jogo (`port/out/build/win-amd64-release/SupermanReturnsLauncher.exe`, ou `%SR_BUILD_DIR%`), e espelhado em `artifacts/launcher`. O executável inclui o runtime .NET integrado.
-`tools/package_release.ps1` inclui esse executável e os avisos do runtime no ZIP.
-Com `-NoBuild`, compile o launcher previamente. Os scripts `.cmd` continuam funcionando.
-
+The launcher is produced in the same folder as the game executable
+(`port/out/build/win-amd64-release/SupermanReturnsLauncher.exe`, or `%SR_BUILD_DIR%`) and mirrored in
+`artifacts/launcher`. The executable includes the .NET runtime.
+`tools/package_release.ps1` puts this executable and the runtime notices into the ZIP.
+With `-NoBuild`, build the launcher first. The `.cmd` scripts still work.
