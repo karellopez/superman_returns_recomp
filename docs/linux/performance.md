@@ -60,8 +60,10 @@ limit 30, FXAA, 16x, one run each, December 2026):
 | with the in-game settings | on (default) | 30.0 | 18.9 |
 | with the in-game settings | off | 29.9 | 19.4 |
 
-No difference beyond the run-to-run spread. In the tutorial street (limit 30) the runs gave 28-30 FPS with either
-setting; one of the three VSync-on runs had a dip to 18-19 FPS for about 8 s that the others did not have.
+No difference beyond the run-to-run spread. In the tutorial street (limit 30, three interleaved pairs, mean of the
+game's FPS over 22 s): VSync on 29.8 / 29.4 / 29.7, off 29.7 / 29.6 / 29.8; the lowest 2-second value 28.3-28.6
+with VSync on and 29.1-29.3 with it off. One earlier VSync-on run had a dip to 18-19 FPS for about 8 s that no other
+run had.
 
 A higher limit makes the title flyover faster (58-60 FPS at a limit of 60 in a test run) but not gameplay: in the
 tutorial street the game stays at about 28-30 FPS whatever the limit.
