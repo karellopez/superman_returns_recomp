@@ -46,7 +46,7 @@ void WriteShaderTextureTable(std::span<const TextureBindingRequest> requests,con
   std::memcpy(shared,table.data(),sizeof(table));
 }
 }
-bool BuildBindings(const guest::DrawPacket& draw,std::byte* block,DrawBindings& out,Error& error,uint32_t copy_banks) {
+bool BuildBindings(const guest::DrawPacket& draw,std::byte* block,DrawBindings& out,Error& error,uint32_t copy_banks,uint32_t volume_slots) {
   out=DrawBindings{};
   out.vertex_buffers.fill(DummyBuffer);
   std::array<TextureBindingRequest,32> requests;size_t request_count=0;
@@ -55,6 +55,7 @@ bool BuildBindings(const guest::DrawPacket& draw,std::byte* block,DrawBindings& 
     if((fetch[0]&3)!=2) continue;
     uint32_t dim=(fetch[5]>>9)&3;
     if(dim==0) dim=1; // SDK prepares 1D as a one-row 2D image.
+    if(dim==1 && (volume_slots>>slot&1u)) dim=2;
     uint32_t gamma=0;
     if(((fetch[0]>>2)&3)==3 && ((fetch[0]>>4)&3)==3 && ((fetch[0]>>6)&3)==3) gamma=0x80000000u;
     requests[request_count++]={slot,TextureResourceId(fetch),TextureDimension(dim-1),gamma};

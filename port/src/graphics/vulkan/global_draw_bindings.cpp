@@ -1,4 +1,5 @@
 #include "global_draw_bindings.h"
+#include "resolve.h"
 #include <algorithm>
 #include <cstring>
 #include <chrono>
@@ -184,6 +185,7 @@ bool GlobalDrawBindings::Prepare(const guest::DrawPacket& draw,ResourceStore& st
     if(!ImageSlot(texture,serial,image_index,e))return false;
     uint32_t dimension=(fetch[5]>>9)&3;
     VkImageViewType expected=dimension<=1?VK_IMAGE_VIEW_TYPE_2D:(dimension==2?VK_IMAGE_VIEW_TYPE_3D:VK_IMAGE_VIEW_TYPE_CUBE);
+    if(texture->view_type==VK_IMAGE_VIEW_TYPE_3D && IsStacked2DFetch(fetch)) expected=VK_IMAGE_VIEW_TYPE_3D;
     if(texture->view_type!=expected)return Fail(e,"Captured texture dimension differs from its view");
     auto sampler=Sampler(fetch,e);if(!sampler || !SamplerSlot(sampler,serial,sampler_index,e))return false;
     if(((fetch[3]>>19)&3)==1 || ((fetch[3]>>21)&3)==1 || ((fetch[3]>>25)&7)>1) {

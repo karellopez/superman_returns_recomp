@@ -1,7 +1,12 @@
 #include "resolve.h"
 #include <algorithm>
 #include <bit>
+#include <cstdlib>
 namespace superman_returns::graphics::vulkan {
+bool StackedVolumesEnabled() {
+  static const bool on=[] {const char* v=std::getenv("SR_VULKAN_STACKED_VOLUMES");return !v || !*v || *v!='0';}();
+  return on;
+}
 uint32_t ResolvedPhysicalBase(std::span<const uint32_t,6> fetch) {
   uint32_t address=fetch[1]&0xfffff000;return (address&0x1fffffff)+(address>=0xe0000000?0x1000:0);
 }
@@ -30,6 +35,13 @@ ResolvePlan PlanResolveRegion(const guest::ResolvePacket& packet,const guest::Su
   out.destination_mip=packet.level;out.destination_layer=packet.slice;
   out.destination_format=source.depth?VK_FORMAT_R32_SFLOAT:source_format;
   out.operation=source.depth?ResolveOperation::kDepthConversion:samples==VK_SAMPLE_COUNT_1_BIT?ResolveOperation::kCopy:ResolveOperation::kMsaaResolve;
+  // The game's shaders read stacked 2D textures (the sun shadow cascades) with tfetch3D, which the Vulkan shaders
+  // translate to a Texture3D read. As in the D3D12 renderer's stacked resolves, keep such a destination as one 3D
+  // image (one mip, color, one sample) and write each resolved slice at its depth.
+  if(StackedVolumesEnabled() && IsStacked2DFetch(fetch) && out.operation==ResolveOperation::kCopy && !packet.level &&
+     !((fetch[4]>>2)&255u) && out.destination_size.width<=2048 && out.destination_size.height<=2048) {
+    out.volume=true;out.destination_size.depth=out.destination_layers;out.destination_layers=1;out.destination_layer=0;
+  }
   uint32_t width=std::max(1u,out.destination_size.width>>packet.level),height=std::max(1u,out.destination_size.height>>packet.level);
   auto r=packet.has_source_rect?packet.source:guest::Rect{0,0,int32_t(std::min(width,source.geometry.width)),int32_t(std::min(height,source.geometry.height))};
   if(r.left<0 || r.top<0 || r.right<r.left || r.bottom<r.top) return fail("Invalid resolve rectangle");
@@ -39,7 +51,7 @@ ResolvePlan PlanResolveRegion(const guest::ResolvePacket& packet,const guest::Su
   uint32_t x0=std::min(uint32_t(r.left),source.geometry.width),y0=std::min(uint32_t(r.top),source.geometry.height);
   uint32_t x1=std::min(uint32_t(r.right),source.geometry.width),y1=std::min(uint32_t(r.bottom),source.geometry.height);
   uint32_t dx=std::min(uint32_t(x),width),dy=std::min(uint32_t(y),height);
-  out.source_offset={int32_t(x0),int32_t(y0),0};out.destination_offset={int32_t(dx),int32_t(dy),0};
+  out.source_offset={int32_t(x0),int32_t(y0),0};out.destination_offset={int32_t(dx),int32_t(dy),out.volume?int32_t(packet.slice):0};
   out.extent={std::min(x1-x0,width-dx),std::min(y1-y0,height-dy),1};out.empty=!out.extent.width || !out.extent.height;
   e={};return out;
 }

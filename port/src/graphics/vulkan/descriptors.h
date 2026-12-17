@@ -34,7 +34,8 @@ bool RemapTextureBindings(std::span<const TextureBindingRequest>,DrawBindings&,E
 // indices and the vertex fetch metadata. Callers may patch the shared part further afterwards.
 // copy_banks: bit 0 VS, bit 1 PS; omitted banks must be bound to a prior
 // immutable slice by the caller. Shared metadata is always rebuilt.
-bool BuildBindings(const guest::DrawPacket&,std::byte* block,DrawBindings& bindings,Error&,uint32_t copy_banks=3);
+// volume_slots: stacked 2D slots whose bound image is a 3D resolve volume; they use the 3D descriptors.
+bool BuildBindings(const guest::DrawPacket&,std::byte* block,DrawBindings& bindings,Error&,uint32_t copy_banks=3,uint32_t volume_slots=0);
 bool PlanSampler(std::span<const uint32_t,6>,const VkPhysicalDeviceFeatures&,
                  const VkPhysicalDeviceLimits&,bool mirror_clamp,
                  VkSamplerCreateInfo&,Error&);
