@@ -5,6 +5,9 @@
 #include <cstring>
 #include <deque>
 #include <fstream>
+#include <string>
+#include <cstdlib>
+#include <iterator>
 #include <map>
 #include <mutex>
 #include <stdexcept>
@@ -27,6 +30,31 @@ std::vector<uint8_t> ReadFile(const std::filesystem::path& p,size_t maximum=17*1
 }
 uint64_t HashBytes(std::span<const uint8_t> bytes) {
   uint64_t hash=14695981039346656037ull;for(auto b:bytes) {hash^=b;hash*=1099511628211ull;}return hash;
+}
+// A previous run's result for the same captured container is used again without starting the translator process
+// when every tool it ran with is unchanged (path, size and modification time of each, and of every file next to the
+// script: its Python modules). The translator script only
+// looks up its own disk cache for such a shader, but its process start and tool hashing cost ~0.2 s per shader,
+// which the frame waits for. SR_VULKAN_SHADER_RESULT_REUSE=0 always starts the process.
+std::string ToolStamp(const VulkanShaderConfig& config) {
+  static const bool enabled=[] {const char* v=std::getenv("SR_VULKAN_SHADER_RESULT_REUSE");return !v || !*v || *v!='0';}();
+  if(!enabled) return {};
+  std::string stamp="tools-v1 abi="+std::to_string(int(config.abi))+"\n";
+  std::vector<std::filesystem::path> paths{config.python,config.script,config.emitter,config.common,config.dxc};
+  std::error_code list_error;std::vector<std::filesystem::path> modules;
+  for(const auto& entry:std::filesystem::directory_iterator(config.script.parent_path(),list_error)) if(entry.is_regular_file()) modules.push_back(entry.path());
+  if(list_error) return {};
+  std::sort(modules.begin(),modules.end());paths.insert(paths.end(),modules.begin(),modules.end());
+  for(const auto& path:paths) {
+    std::error_code ec;const auto size=std::filesystem::file_size(path,ec);if(ec) return {};
+    const auto time=std::filesystem::last_write_time(path,ec);if(ec) return {};
+    stamp+=path.string()+"|"+std::to_string(size)+"|"+std::to_string(time.time_since_epoch().count())+"\n";
+  }
+  return stamp;
+}
+std::string ReadText(const std::filesystem::path& p) {
+  std::ifstream f(p,std::ios::binary);if(!f) return {};
+  return {std::istreambuf_iterator<char>(f),std::istreambuf_iterator<char>()};
 }
 ShaderKey RequestHash(std::span<const uint8_t> bytes,ShaderStage stage) {
   auto hash=(HashBytes(bytes)^uint32_t(stage))*1099511628211ull;return hash?hash:1;
@@ -108,6 +136,23 @@ struct VulkanShaderService::Impl {
       try {
         auto directory=config.cache/(config.abi==ShaderAbi::kGlobal?"runtime_requests_global":"runtime_requests")/std::to_string(key);std::filesystem::create_directories(directory);
         auto raw=directory/(stage==ShaderStage::kVertex?"shader.vs.bin":"shader.ps.bin"),output=directory/"result.bin";
+        const auto stamp_path=directory/"result.bin.tools";const auto stamp=ToolStamp(config);
+        std::shared_ptr<CompiledShader> reused;
+        try {
+          if(!stamp.empty() && ReadText(stamp_path)==stamp && std::filesystem::is_regular_file(raw) && std::filesystem::is_regular_file(output) &&
+             ReadFile(raw)==container) {
+            auto artifact=std::make_shared<CompiledShader>();std::string diagnostic;
+            if(DecodeShaderResult(ReadFile(output),stage,*artifact,diagnostic,config.abi)) reused=std::move(artifact);
+          }
+        } catch(const std::exception&) {reused.reset();}  // any doubt: run the translator as before
+        if(reused) {
+          result.status=ShaderPoll::ready;result.artifact=std::move(reused);++vulkan::VulkanCacheAudit::shader_disk_hits;
+          if(config.audit_log)config.audit_log("native cache audit: vulkan_shader_job key="+std::to_string(key)+" reused_result=1");
+          {std::lock_guard lock(mutex);IndexReady(result.artifact);jobs.at(key).result=std::move(result);}
+          --vulkan::VulkanCacheAudit::shader_active_jobs;continue;
+        }
+        // A stamp that no longer matches is removed; the translator's own result is stamped again below.
+        if(!stamp.empty()) {std::error_code ignored;std::filesystem::remove(stamp_path,ignored);}
         {std::ofstream file(raw,std::ios::binary|std::ios::trunc);if(!file.write(reinterpret_cast<const char*>(container.data()),container.size())) throw std::runtime_error("Cannot write captured shader container");}
         std::error_code ignored;std::filesystem::remove(output,ignored);
         auto audit_path=output;audit_path+=".audit";std::filesystem::remove(audit_path,ignored);
@@ -142,7 +187,8 @@ struct VulkanShaderService::Impl {
           if(!ran && std::filesystem::is_regular_file(output)) break;
         }
         if(!ran) {if(result.diagnostic.empty()) result.diagnostic="Shader compiler process failed";}
-        else {auto artifact=std::make_shared<CompiledShader>();if(DecodeShaderResult(ReadFile(output),stage,*artifact,result.diagnostic,config.abi)) {result.status=ShaderPoll::ready;result.artifact=std::move(artifact);}}
+        else {auto artifact=std::make_shared<CompiledShader>();if(DecodeShaderResult(ReadFile(output),stage,*artifact,result.diagnostic,config.abi)) {result.status=ShaderPoll::ready;result.artifact=std::move(artifact);
+          if(!stamp.empty()) {std::ofstream file(stamp_path,std::ios::binary|std::ios::trunc);file<<stamp;}}}
       } catch(const std::exception& e) {result.diagnostic=e.what();}
       {std::lock_guard lock(mutex);if(result.status==ShaderPoll::ready)IndexReady(result.artifact);jobs.at(key).result=std::move(result);}
       --vulkan::VulkanCacheAudit::shader_active_jobs;
