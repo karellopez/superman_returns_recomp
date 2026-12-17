@@ -32,6 +32,10 @@ REX_EXTERN(__imp__sub_82697398);
 #include <fstream>
 #include <mutex>
 #include <windows.h>
+#ifndef _WIN32
+#include "linux_settings.h"
+#include <unistd.h>
+#endif
 namespace {
 std::atomic<bool> ready{false};
 bool costumes_ready = false;
@@ -175,10 +179,26 @@ void superman_returns::graphics::InstallNativeAptMenu(rex::Runtime& runtime) {
   auto* fs=runtime.file_system();if(!fs)return;
   auto* entry=dynamic_cast<rex::filesystem::HostPathEntry*>(fs->ResolvePath("d:\\DATA\\ui.AST"));
   if(!entry || rex::hash_file(entry->host_path())!=kSourceHash){REXLOG_WARN("native APT menu: unknown UI archive; original preserved");return;}
+#ifdef _WIN32
   wchar_t local[32768]{};
   if(!GetEnvironmentVariableW(L"LOCALAPPDATA",local,32768))return;
   const auto folder=std::filesystem::path(local)/"SupermanReturns"/"native_apt"/kOutputHash;
   std::error_code error;std::filesystem::create_directories(folder,error);if(error)return;
+#else
+  // Linux: the derived UI file is kept with the shader cache next to the program (shader_cache/native_apt/),
+  // or in $XDG_CACHE_HOME/superman_returns (~/.cache) when the program's folder is read-only.
+  std::error_code error;
+  auto folder=std::filesystem::read_symlink("/proc/self/exe",error).parent_path()/"shader_cache"/"native_apt"/kOutputHash;
+  if(error || (std::filesystem::create_directories(folder,error),error) || access(folder.c_str(),W_OK)!=0) {
+    const char* cache=std::getenv("XDG_CACHE_HOME");const char* home=std::getenv("HOME");
+    const std::filesystem::path root=cache && *cache ? std::filesystem::path(cache) :
+        home && *home ? std::filesystem::path(home)/".cache" : std::filesystem::path{};
+    if(root.empty()) {REXLOG_WARN("native APT menu: no folder for the pause menu's settings screen");return;}
+    folder=root/"superman_returns"/"native_apt"/kOutputHash;error.clear();
+    std::filesystem::create_directories(folder,error);
+    if(error) {REXLOG_WARN("native APT menu: cannot create {}: {}",folder.string(),error.message());return;}
+  }
+#endif
   const auto output=folder/"ui.AST";
   if(rex::hash_file(output)!=kOutputHash) {
     std::ifstream file(entry->host_path(),std::ios::binary);
@@ -288,6 +308,32 @@ bool SrNativeGraphicsAptCall(PPCRegister& result,PPCRegister& count,PPCRegister&
   const int32_t operation=arg(0);if(operation!=21330 && operation!=21331)return false;
   const int32_t row=arg(1),field=arg(2);
   using namespace superman_returns::graphics;
+#ifndef _WIN32
+  // Linux: the rows of linux_settings.h (resolution, screen shape, frame-rate limit, VSync, FXAA, texture
+  // filtering, FPS counter; render scale, MSAA and FSR 1 shown as coming soon).
+  {
+    int answer=-1;std::string text;bool string=false;
+    if(operation==21330 && row==-1 && (field==0 || field==1)) {
+      REXLOG_INFO("native APT graphics screen: open={} overlay=false",field==0);
+      linux_settings::NoteScreenOpen(field==0);
+      answer=1;
+    } else if(operation==21331) {
+      const auto pause=ReadGraphicsGuestPause([&](uint32_t address)->std::optional<uint32_t>{
+        uint32_t value=0;SIZE_T n=0;if(!ReadProcessMemory(GetCurrentProcess(),base+address,&value,4,&n)||n!=4)return {};
+        return _byteswap_ulong(value);
+      });
+      answer=pause.paused && linux_settings::Change(row,field);
+      REXLOG_INFO("native APT graphics request: row={} value={} accepted={} guest_paused={} overlay=false",row,field,answer,pause.paused);
+    } else if(!linux_settings::Query(row,field,answer,text,string)) {
+      answer=-1;string=false;
+    }
+    if(string) {
+      if(text.size()>4095)text.resize(4095);
+      std::memcpy(base+text_scratch,text.c_str(),text.size()+1);call.r3.u64=text_scratch;sub_8269C538(call,base);
+    } else {call.r3.s64=answer;sub_82698550(call,base);}
+    result=call.r3;return true;
+  }
+#endif
   const auto snapshot=SharedGraphicsOptions()->Snapshot();
   int answer=-1;std::string text;bool string=false;
   if(operation==21330 && row==-1 && (field==0 || field==1)) {

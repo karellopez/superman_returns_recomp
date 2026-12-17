@@ -8,6 +8,9 @@
 #include "../vulkan_cache_audit.h"
 #include "../../presentation_pacing.h"
 #include "../../graphics_options_runtime.h"
+#ifndef _WIN32
+#include "../../linux_settings.h"
+#endif
 #include "../../../native_renderer/hang_watchdog.h"
 #include "../../../title_benchmark.h"
 #include "../../../aspect_mode.h"
@@ -141,6 +144,12 @@ struct Host {
     game->Renderer().costume_generation=texture_mods::CostumeGeneration;
     game->Renderer().hide_costume_cape=texture_mods::HideCostumeCape;
     game->output_extent=[] {
+#ifndef _WIN32
+      // Linux: the width of the resolution chosen in the settings (linux_settings.h); the height follows the
+      // screen shape.
+      if(const uint32_t width=linux_settings::OutputWidth())
+        return VkExtent2D{width,aspect::OutputHeight(width,width*9/16,WideAspect())};
+#endif
       const auto request=SharedGraphicsOptions()->Snapshot();
       constexpr uint32_t widths[]{960,1280,1600,1920,2560,3840},heights[]{540,720,900,1080,1440,2160};
       const auto row=size_t(request.requested[6]);return VkExtent2D{widths[row],aspect::OutputHeight(widths[row],heights[row],WideAspect())};
@@ -155,7 +164,16 @@ struct Host {
     // The graphics options the D3D12 renderer reads at start: FXAA and the anisotropic filtering override.
     const bool fxaa=rex::cvar::Query<bool>("sr_native_fxaa");const int anisotropy=rex::cvar::Query<int32_t>("sr_native_anisotropic_filtering");
     SetAnisotropyOverride(anisotropy);
+#ifdef _WIN32
     if(fxaa && !game->Renderer().EnableFxaa(e)) return false;
+#else
+    // Linux: the FXAA pass always exists, so the in-game settings can switch it on and off while the game runs.
+    SetFxaaActive(fxaa);
+    if(!game->Renderer().EnableFxaa(e)) {
+      if(fxaa) return false;
+      REXLOG_WARN("native Vulkan: FXAA unavailable: {}",e.message);e={};
+    }
+#endif
     REXLOG_INFO("native Vulkan: FXAA {}, anisotropic filtering {} (device anisotropy {})",fxaa?"on":"off",anisotropy,
                 context.enabled_features.samplerAnisotropy?"enabled":"unavailable");
     REXLOG_INFO("native Vulkan: pipeline cache={} descriptions={} prewarm={}",cache_enabled,

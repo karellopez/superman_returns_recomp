@@ -31,6 +31,9 @@
 #include "graphics/native_apt_menu.h"
 #include "graphics/graphics_options_runtime.h"
 #include "graphics/graphics_settings.h"
+#ifndef _WIN32
+#include "graphics/linux_settings.h"
+#endif
 #endif
 #if SR_HAS_TRACE_GPU || SR_HAS_NATIVE
 #include "native_renderer/sr_graphics_system.h"
@@ -78,8 +81,11 @@ class SupermanReturnsApp : public rex::ReXApp {
       config.input_factory=[](bool) {return rex::input::CreateDefaultInputSystem(true);};
       REXLOG_INFO("benchmark: game input disabled");
     }
-#if SR_HAS_NATIVE
+#if SR_HAS_NATIVE && defined(_WIN32)
     superman_returns::graphics::InitializeGraphicsSettings(graphics_preferences_path_);
+#elif SR_HAS_NATIVE
+    // Linux: settings.ini in the user data folder, read in OnConfigurePaths (before the window is made).
+    superman_returns::graphics::linux_settings::LogStartup();
 #endif
     // Before anything reads the options a preset manages (sr_post_effects
     // below, sr_render_scale in render_scale.cpp).
@@ -211,6 +217,9 @@ class SupermanReturnsApp : public rex::ReXApp {
   void OnCreateDialogs(rex::ui::ImGuiDrawer* drawer) override {
     if(superman_returns::benchmark::Active())
       benchmark_dialog_=superman_returns::benchmark::ResultsDialog::Install(drawer,[] {superman_returns::benchmark::ExitNow(0);});
+#ifndef _WIN32
+    settings_overlay_=superman_returns::graphics::linux_settings::InstallOverlay(drawer);
+#endif
   }
   void OnGuestThreadExit(rex::system::XThread*) override {
     superman_returns::graphics::ClearGraphicsGuestPause();
@@ -219,6 +228,8 @@ class SupermanReturnsApp : public rex::ReXApp {
     superman_returns::graphics::SynchronizeGraphicsSettings(true);
     delete benchmark_dialog_;
     benchmark_dialog_=nullptr;
+    delete settings_overlay_;
+    settings_overlay_=nullptr;
   }
   bool OnWindowCloseRequested() override {
     // ReXGlue's normal OnClosing path hard-exits after TerminateTitle and does
@@ -229,6 +240,9 @@ class SupermanReturnsApp : public rex::ReXApp {
   void OnConfigurePaths(rex::PathConfig& paths) override {
     graphics_preferences_path_=paths.config_path;
     if(!graphics_preferences_path_.empty()) graphics_preferences_path_+=L".graphics.toml";
+#ifndef _WIN32
+    superman_returns::graphics::linux_settings::Configure(paths.user_data_root);
+#endif
   }
 #endif
   // void OnPostInitLogging() override {}
@@ -242,6 +256,7 @@ class SupermanReturnsApp : public rex::ReXApp {
 #if SR_HAS_NATIVE
  private:
   superman_returns::benchmark::ResultsDialog* benchmark_dialog_=nullptr;
+  rex::ui::ImGuiDialog* settings_overlay_=nullptr;
   std::filesystem::path graphics_preferences_path_;
 #endif
 };

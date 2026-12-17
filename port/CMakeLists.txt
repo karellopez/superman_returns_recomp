@@ -428,7 +428,8 @@ if((WIN32 AND EXISTS "${SR_REXGPU_SOURCE_DIR}/src/graphics/d3d12/command_process
             target_include_directories(sr_native BEFORE PRIVATE ${SR_LINUX_WIN32_INCLUDES})
             target_sources(sr_native PRIVATE src/platform/linux_win32/linux_win32.cpp
                 src/platform/linux_win32/d3d12_unavailable.cpp
-                ${SR_NATIVE_ROOT}/sr_graphics_system_off.cpp)
+                ${SR_NATIVE_ROOT}/sr_graphics_system_off.cpp
+                src/graphics/linux_settings.cpp)
             target_link_libraries(superman_returns PRIVATE sr_native ${CMAKE_DL_LIBS})
         else()
             target_link_libraries(superman_returns PRIVATE sr_native d3d12 dxgi dbghelp)
