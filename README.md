@@ -36,8 +36,8 @@ This port was made for this version of the game:
 ## License
 
 This repository has **no license file**, and neither has the original project. That means the rights of the
-original authors apply: you may read the code and build it for yourself, but there is no permission to redistribute
-it or builds made from it. This fork does not add a license. Superman Returns itself belongs to its rights holders.
+original authors apply: GitHub's terms let you view and fork it, but there is no permission to redistribute the code
+or builds made from it. This fork does not add a license. Superman Returns itself belongs to its rights holders.
 
 ## Status (December 2026)
 
