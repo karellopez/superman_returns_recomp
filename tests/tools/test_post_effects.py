@@ -1,12 +1,12 @@
 """port/src/native_renderer/post_effects.h against the gameplay trace it was
-derived from (docs/data/gpu_groups_gameplay_intel_uhd.csv)."""
+derived from (docs/upstream-notes/data/gpu_groups_gameplay_intel_uhd.csv)."""
 import csv
 import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 HEADER = ROOT / "port" / "src" / "native_renderer" / "post_effects.h"
-GROUPS = ROOT / "docs" / "data" / "gpu_groups_gameplay_intel_uhd.csv"
+GROUPS = ROOT / "docs" / "upstream-notes" / "data" / "gpu_groups_gameplay_intel_uhd.csv"
 SCENE_SURFACE = 335545600
 
 

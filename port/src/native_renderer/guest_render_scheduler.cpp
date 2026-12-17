@@ -1,5 +1,5 @@
 // Source-identified render scheduler: 82177F90 -> 82166178 -> 827209D8.
-// REA live evidence and limits: docs/xenia-canary-fps-unlock-2026-10-27.md.
+// REA live evidence and limits: docs/upstream-notes/xenia-canary-fps-unlock-2026-10-27.md.
 #include <rex/ppc.h>
 #include <rex/cvar.h>
 #include <rex/logging.h>

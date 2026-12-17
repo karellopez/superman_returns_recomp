@@ -6,7 +6,7 @@ on the original default.xex without decoding the executable.
 The native renderer's hook table and D3DDevice layout come from Conan, built
 with XDK 2.0.5632 (rexglue-native-kit README). If Superman Returns' D3D9
 library has the same version, the device offsets likely match; if not, expect
-differences (docs/native-port-plan.md section 4).
+differences (docs/upstream-notes/native-port-plan.md section 4).
 
 usage: python tools/analysis/xex_libraries.py game/default.xex [--json]
 

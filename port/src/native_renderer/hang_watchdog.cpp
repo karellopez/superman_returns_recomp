@@ -2,7 +2,7 @@
 // reference/conan/port/src/native/hang_watchdog.cpp (Conan native renderer).
 // The kit ships no license file at that revision; parts derived from Xenia /
 // ReXGlue keep their BSD license. Changes for Superman Returns are listed in
-// docs/native-port-plan.md section 2.
+// docs/upstream-notes/native-port-plan.md section 2.
 //
 // Hang watchdog: when guest swaps stop for sr_native_hang_watchdog_s seconds, logs
 // the native call stacks of every process thread once (dbghelp, superman_returns.pdb).

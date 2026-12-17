@@ -2,7 +2,7 @@ param([string]$Emsdk = '', [string]$Out = '', [switch]$SkipEmitter)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 if (-not $Emsdk) { $Emsdk = Join-Path $root '.tools/emsdk' }
-if (-not $Out) { $Out = Join-Path $root 'docs/wasm' }
+if (-not $Out) { $Out = Join-Path $root 'docs/upstream-notes/wasm' }
 New-Item -ItemType Directory -Force $Out | Out-Null
 if (-not $SkipEmitter) {
   & python (Join-Path $PSScriptRoot 'prepare_vulkan_emitter.py')

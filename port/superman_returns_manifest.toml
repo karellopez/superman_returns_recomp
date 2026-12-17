@@ -38,7 +38,7 @@ name = "XmaKickStarvedContext"
 registers = ["r26", "r31"]
 
 # Tagged native EA APT graphics calls. PauseGame native callback r4 is argument
-# count; r1 supplies its untouched stack. See docs/graphics-milestone-5-native-apt-design-2026-11-05.md.
+# count; r1 supplies its untouched stack. See docs/upstream-notes/graphics-milestone-5-native-apt-design-2026-11-05.md.
 # Normal PauseGame calls return false and execute the complete original body.
 [[entrypoint.midasm_hook]]
 address = 0x822A0F38
@@ -48,7 +48,7 @@ return_on_true = true
 
 # Source-qualified count-one rigid submit, before the synchronous call and
 # immediately after return. Observational only; see
-# docs/graphics-milestone-1-single-instance-vehicle-design-2026-11-06.md.
+# docs/upstream-notes/graphics-milestone-1-single-instance-vehicle-design-2026-11-06.md.
 [[entrypoint.midasm_hook]]
 address = 0x8231027C
 name = "SrBeginSingleRigidPart"
@@ -61,7 +61,7 @@ registers = []
 
 # Exact queued vehicle member provenance. These observational callbacks leave
 # all guest registers/memory/control flow intact. Source/ABI and fail-closed
-# rules: docs/graphics-milestone-1-queued-vehicle-motion-design-2026-11-06.md.
+# rules: docs/upstream-notes/graphics-milestone-1-queued-vehicle-motion-design-2026-11-06.md.
 [[entrypoint.midasm_hook]]
 address = 0x82310C70
 name = "SrBeginVehicleQueue"
@@ -98,7 +98,7 @@ name = "SrVehiclePaletteUpload"
 registers = ["r4", "r5", "r6"]
 
 # Per-player native camera input. Only a live, generation-matched P2 routes to
-# its own manager. ABI/PC audit: docs/coop/GROUND-CAMERA-2026-11-09.md.
+# its own manager. ABI/PC audit: docs/upstream-notes/coop/GROUND-CAMERA-2026-11-09.md.
 [[entrypoint.midasm_hook]]
 address = 0x821EAC8C
 name = "SrCoopLookCamera"

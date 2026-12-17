@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import emitterFactory from '../../docs/wasm/hlsl.mjs';
-import dxcFactory from '../../docs/wasm/dxcompiler.mjs';
-import { buildD3d12Library } from '../../docs/js/build-d3d12-library.js';
-import { buildVulkanLibrary } from '../../docs/js/build-vulkan-library.js';
+import emitterFactory from '../../docs/upstream-notes/wasm/hlsl.mjs';
+import dxcFactory from '../../docs/upstream-notes/wasm/dxcompiler.mjs';
+import { buildD3d12Library } from '../../docs/upstream-notes/js/build-d3d12-library.js';
+import { buildVulkanLibrary } from '../../docs/upstream-notes/js/build-vulkan-library.js';
 
 const root = path.resolve(import.meta.dirname, '../..');
-const common = new Uint8Array(fs.readFileSync(path.join(root, 'docs/wasm/shader_common.h')));
+const common = new Uint8Array(fs.readFileSync(path.join(root, 'docs/upstream-notes/wasm/shader_common.h')));
 
 // Game-derived inputs stay in the owner's ignored corpus, never in the site.
 for (const hash of ['559F422BEF5E5714', '8A6DD1D52752FAD6']) {

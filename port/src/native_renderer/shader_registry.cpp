@@ -2,7 +2,7 @@
 // reference/conan/port/src/native/shader_registry.cpp (Conan native renderer).
 // The kit ships no license file at that revision; parts derived from Xenia /
 // ReXGlue keep their BSD license. Changes for Superman Returns are listed in
-// docs/native-port-plan.md section 2.
+// docs/upstream-notes/native-port-plan.md section 2.
 //
 // Changes: hook addresses from game_profile.h (built only once confirmed),
 // header validation (shader_container.h), an optional dump of every

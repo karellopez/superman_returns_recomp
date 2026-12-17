@@ -2,7 +2,7 @@
 // reference/conan/port/src/native/texture_decode.h (Conan native renderer).
 // The kit ships no license file at that revision; parts derived from Xenia /
 // ReXGlue keep their BSD license. Changes for Superman Returns are listed in
-// docs/native-port-plan.md section 2.
+// docs/upstream-notes/native-port-plan.md section 2.
 //
 // CPU-side decode of guest Xenos textures (fetch constant -> linear host data).
 // Uses the SDK's exported Xenos texture layout/untile helpers (the same math

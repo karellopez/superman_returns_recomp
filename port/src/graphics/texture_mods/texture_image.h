@@ -1,6 +1,6 @@
 #pragma once
 // Texture mods: decoded guest textures <-> RGBA8 images and PNG files
-// (docs/superpowers/specs/2026-10-28-texture-replacement-kingdom-come-design.md).
+// (docs/upstream-notes/superpowers/specs/2026-10-28-texture-replacement-kingdom-come-design.md).
 #include "../guest/texture_layout.h"
 #include <cstdint>
 #include <filesystem>

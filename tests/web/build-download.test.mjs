@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { downloadBuildZip } from '../../docs/js/build-download.js';
+import { downloadBuildZip } from '../../docs/upstream-notes/js/build-download.js';
 
 const buildUrl = 'https://example.com/builds/build.zip';
 const versionUrl = 'https://example.com/builds/version.json';

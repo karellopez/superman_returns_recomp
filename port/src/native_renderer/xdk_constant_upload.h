@@ -29,7 +29,7 @@
 // registers compared, mismatches logged; the original's effects are kept).
 // Default since 16/11/2026: shadow mode matched ~1M calls and title-flyover
 // screenshots were correct; the A/B showed no measurable FPS gain on its own
-// (docs/native-constant-upload-2026-11-16.md).
+// (docs/upstream-notes/native-constant-upload-2026-11-16.md).
 #pragma once
 
 #include <algorithm>

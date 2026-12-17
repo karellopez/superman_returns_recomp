@@ -2,9 +2,9 @@
 // reference/conan/port/src/native/native_renderer.h (Conan native renderer).
 // The kit ships no license file at that revision; parts derived from Xenia /
 // ReXGlue keep their BSD license. Changes for Superman Returns are listed in
-// docs/native-port-plan.md section 2.
+// docs/upstream-notes/native-port-plan.md section 2.
 //
-// Native (non-Xenos) renderer - see docs/native-port-plan.md.
+// Native (non-Xenos) renderer - see docs/upstream-notes/native-port-plan.md.
 //
 // Runs on the guest render thread, driven by hooks on the game's XDK D3D
 // entry points. Uses the SDK's D3D12 device and direct queue (owned by the
@@ -137,7 +137,7 @@ void ObserveTextureValidationForUnlockAudit(const uint32_t* fetch,
 
 // Records an unsupported case once per (category, key) in the log; returns
 // true the first time. The renderer keeps the kit's policy for the draw
-// itself (counted skip); see docs/native-port-plan.md section 5.
+// itself (counted skip); see docs/upstream-notes/native-port-plan.md section 5.
 bool LogUnsupportedOnce(const char* category, uint64_t key, const char* detail = nullptr);
 
 // Offline shader corpus present: the embedded pack (RCDATA 2) or .dxil files

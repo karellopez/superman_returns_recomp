@@ -1,7 +1,7 @@
 // Retail port of the demo decomp's port/demo_runtime/native_constant_upload_c.cpp
 // (supermanReturns-demo-decomp). Mechanical changes: cvars -> environment
 // variables, demo -> retail addresses (none: identical bodies).
-// See docs/native-demo-ports-2026-11-16.md.
+// See docs/upstream-notes/native-demo-ports-2026-11-16.md.
 //
 // Functional (non-matching) native rewrite of sub_82107520, the one-dword-per-
 // bit sibling of sub_821078C0 / sub_82107760 that writes masked constants into

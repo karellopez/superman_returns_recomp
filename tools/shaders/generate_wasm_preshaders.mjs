@@ -3,12 +3,12 @@
 import fs from 'node:fs';
 import { openAsBlob } from 'node:fs';
 import path from 'node:path';
-import { scanContainers, VULKAN_LIBRARY_NAME } from '../../docs/js/vulkan-preshaders.js';
-import { buildVulkanLibrary } from '../../docs/js/build-vulkan-library.js';
-import { buildD3d12Library } from '../../docs/js/build-d3d12-library.js';
-import { D3D12_LIBRARY_NAME } from '../../docs/js/d3d12-preshaders.js';
-import emitterFactory from '../../docs/wasm/hlsl.mjs';
-import dxcFactory from '../../docs/wasm/dxcompiler.mjs';
+import { scanContainers, VULKAN_LIBRARY_NAME } from '../../docs/upstream-notes/js/vulkan-preshaders.js';
+import { buildVulkanLibrary } from '../../docs/upstream-notes/js/build-vulkan-library.js';
+import { buildD3d12Library } from '../../docs/upstream-notes/js/build-d3d12-library.js';
+import { D3D12_LIBRARY_NAME } from '../../docs/upstream-notes/js/d3d12-preshaders.js';
+import emitterFactory from '../../docs/upstream-notes/wasm/hlsl.mjs';
+import dxcFactory from '../../docs/upstream-notes/wasm/dxcompiler.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const game = path.resolve(process.argv[2] || path.join(root, 'game'));
@@ -29,7 +29,7 @@ const progress = (value) => {
 };
 const containers = await scanContainers(files, progress);
 console.log(`${containers.length} unique original containers on disc`);
-const dxc = await dxcFactory(), common = new Uint8Array(fs.readFileSync(path.join(root, 'docs/wasm/shader_common.h')));
+const dxc = await dxcFactory(), common = new Uint8Array(fs.readFileSync(path.join(root, 'docs/upstream-notes/wasm/shader_common.h')));
 const builder = api === 'd3d12' ? buildD3d12Library : buildVulkanLibrary;
 const result = await builder(containers, { emitterFactory, dxc, common }, progress);
 fs.mkdirSync(path.dirname(output), { recursive: true });

@@ -2,7 +2,7 @@
 // reference/conan/port/src/native/texture_decode.cpp (Conan native renderer).
 // The kit ships no license file at that revision; parts derived from Xenia /
 // ReXGlue keep their BSD license. Changes for Superman Returns are listed in
-// docs/native-port-plan.md section 2.
+// docs/upstream-notes/native-port-plan.md section 2.
 //
 #include "texture_layout.h"
 #include "texture_ranges.h"

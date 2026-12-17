@@ -1,4 +1,4 @@
-// sr_preset (docs/performance-design.md): quality, performance or custom.
+// sr_preset (docs/upstream-notes/performance-design.md): quality, performance or custom.
 //
 // A preset only fills the options it manages that are still at their
 // compiled-in default (GetFlagSource == kDefault); a value from the command
@@ -32,7 +32,7 @@ struct PresetValue {
 };
 
 // quality must stay the compiled-in default of every option: the Quality
-// preset is the current look (docs/performance-design.md, decision 7).
+// preset is the current look (docs/upstream-notes/performance-design.md, decision 7).
 constexpr PresetValue kPresetValues[] = {
     // Kept on in both presets: validated 2026-09-29 on i5-13420H + Intel UHD
     // (tools/bench/post_effects_check.ps1, 2 pairs), sr_post_effects=false gave no

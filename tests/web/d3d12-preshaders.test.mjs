@@ -4,10 +4,10 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
-import dxcFactory from '../../docs/wasm/dxcompiler.mjs';
-import { compileArguments, packLibrary, validateDxil, signDxil } from '../../docs/js/d3d12-preshaders.js';
-import { buildD3d12Library } from '../../docs/js/build-d3d12-library.js';
-import { dxilContainerHash } from '../../docs/js/dxil-container-hash.js';
+import dxcFactory from '../../docs/upstream-notes/wasm/dxcompiler.mjs';
+import { compileArguments, packLibrary, validateDxil, signDxil } from '../../docs/upstream-notes/js/d3d12-preshaders.js';
+import { buildD3d12Library } from '../../docs/upstream-notes/js/build-d3d12-library.js';
+import { dxilContainerHash } from '../../docs/upstream-notes/js/dxil-container-hash.js';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const dxc = await dxcFactory();

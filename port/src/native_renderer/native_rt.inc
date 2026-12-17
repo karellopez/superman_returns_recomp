@@ -1,5 +1,5 @@
 // Ray-traced shadows and reflections, renderer side (ported from
-// Superman-Returns-PC; docs/rt-dlss-port.md). Included by native_renderer.cpp
+// Superman-Returns-PC; docs/upstream-notes/rt-dlss-port.md). Included by native_renderer.cpp
 // inside namespace superman_returns::native. The DXR scene, stream-output
 // character capture and material table are in rt_shadows.cpp.
 //

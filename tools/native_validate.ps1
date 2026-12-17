@@ -1,5 +1,5 @@
 <#
-Local validation of the native renderer port (docs/native-port-plan.md,
+Local validation of the native renderer port (docs/upstream-notes/native-port-plan.md,
 section 8). Nothing here was run by the port's author: it needs the owner's
 game files, Windows and a D3D12 GPU. Every step writes to
 logs\native_validate\ (ignored by Git); record the results in the plan.
@@ -12,7 +12,7 @@ Steps (run one or several, in this order the first time):
            port\logs\default_image.bin, then disassemble it into
            port\logs\default_full.dis (the kit's powerpc objdump)
   sigs     tools/re/xdk_sigs.py match -> xdk_match.tsv (compare with
-           docs\data\xdk_match.tsv)
+           docs\upstream-notes\data\xdk_match.tsv)
   re       per hook role of game_profile.h: q.py dis/callers/callees of the
            candidate, plus pm4scan.py and a search for the shader container
            magic -> re\<ROLE>.txt. The decision stays manual (plan table 3.1)
@@ -155,10 +155,10 @@ function Step-Image() {
 function Step-Sigs() {
   $tsv = Join-Path $out 'xdk_match.tsv'
   Run (Get-PythonExe) @((Join-Path $kit 'tools\re\xdk_sigs.py'), 'match', $image, $register, '-o', $tsv)
-  $committed = Get-Content (Join-Path $root 'docs\data\xdk_match.tsv')
+  $committed = Get-Content (Join-Path $root 'docs\upstream-notes\data\xdk_match.tsv')
   $fresh = Get-Content $tsv
   $diff = Compare-Object $committed $fresh
-  Note "xdk_sigs: $tsv; $(@($diff).Count) lines differ from docs\data\xdk_match.tsv"
+  Note "xdk_sigs: $tsv; $(@($diff).Count) lines differ from docs\upstream-notes\data\xdk_match.tsv"
 }
 
 function Step-Re() {
@@ -191,7 +191,7 @@ function Step-Re() {
   } finally {
     Pop-Location
   }
-  Note "semantic reports in $dir; decide each role by hand (docs/native-port-plan.md 3.1/3.2)"
+  Note "semantic reports in $dir; decide each role by hand (docs/upstream-notes/native-port-plan.md 3.1/3.2)"
 }
 
 function Step-Xex() {

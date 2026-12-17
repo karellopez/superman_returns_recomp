@@ -46,7 +46,7 @@ if not exist "%ROOT%game\default.xex" (
   echo Extracted game files not found in game.
   exit /b 1
 )
-rem Native renderer build level (docs/native-port-plan.md): RENDERER by default
+rem Native renderer build level (docs/upstream-notes/native-port-plan.md): RENDERER by default
 rem (sr_renderer=native); set SR_NATIVE=OFF or CAPTURE to change it.
 if not defined SR_NATIVE set "SR_NATIVE=RENDERER"
 rem The native renderer needs the in-process GPU sources; fetch them once.

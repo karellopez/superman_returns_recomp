@@ -18,7 +18,7 @@
 // (target, return address, argument registers in `args`) and every byte
 // either side wrote since the previous call must hold the rewrite's value.
 // The original's state after each callee is fed back to the rewrite, so the
-// callees run exactly once. See docs/native-demo-ports-2026-11-16.md.
+// callees run exactly once. See docs/upstream-notes/native-demo-ports-2026-11-16.md.
 #pragma once
 
 #include <atomic>

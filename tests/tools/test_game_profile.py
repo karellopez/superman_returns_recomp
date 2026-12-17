@@ -1,5 +1,5 @@
 """Consistency of port/src/native_renderer/game_profile.h with
-docs/data/xdk_match.tsv: every candidate that is still UNCONFIRMED must be
+docs/upstream-notes/data/xdk_match.tsv: every candidate that is still UNCONFIRMED must be
 the TSV's best address (or one of its ambiguous candidates) for the XDK
 function of its role, and its comment must quote the TSV status and score.
 Once the owner confirms a role, it may legitimately differ from the TSV."""
@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PROFILE = ROOT / "port" / "src" / "native_renderer" / "game_profile.h"
-TSV = ROOT / "docs" / "data" / "xdk_match.tsv"
+TSV = ROOT / "docs" / "upstream-notes" / "data" / "xdk_match.tsv"
 
 # Role -> function name in the TSV (None: the candidate does not come from it).
 ROLE_TO_TSV = {

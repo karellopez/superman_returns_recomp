@@ -1,5 +1,5 @@
 // Ray-traced sun shadows and reflections, ported from Superman-Returns-PC
-// (docs/rt-dlss-port.md): the DXR scene the game's own translated receivers
+// (docs/upstream-notes/rt-dlss-port.md): the DXR scene the game's own translated receivers
 // trace with inline RayQuery (XenosRecomp patches 0017-0033). City meshes get
 // one BLAS each and a TLAS instance per world matrix; skinned characters and
 // Superman's cape are captured through stream output one frame behind. The

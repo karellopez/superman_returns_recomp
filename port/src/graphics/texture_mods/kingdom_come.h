@@ -1,7 +1,7 @@
 #pragma once
 // Kingdom Come skin (the CW suit Brandon Routh wore) painted over the player's
 // own film-suit (Superman Returns) textures. Keys and UV regions:
-// docs/kingdom-come-texture-map-2026-10-28.md.
+// docs/upstream-notes/kingdom-come-texture-map-2026-10-28.md.
 #include "texture_image.h"
 #include <functional>
 #include <span>

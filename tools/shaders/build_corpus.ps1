@@ -1,5 +1,5 @@
 <#
-Offline shader corpus for the native renderer (docs/native-port-plan.md
+Offline shader corpus for the native renderer (docs/upstream-notes/native-port-plan.md
 section 6). Windows port of crazyriddler/rexglue-native-kit @136bc6c4
 tools/shaders/build_corpus.sh. Runs locally against the owner's game; every
 output goes to .tools/ or artifacts/ (both ignored by Git). Never commit them.

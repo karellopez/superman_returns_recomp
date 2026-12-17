@@ -1,7 +1,7 @@
 // Retail port of the demo decomp's port/demo_runtime/native_constant_copy.cpp
 // (supermanReturns-demo-decomp). Mechanical changes: cvars -> environment
 // variables, demo -> retail addresses (none: identical bodies).
-// See docs/native-demo-ports-2026-11-16.md.
+// See docs/upstream-notes/native-demo-ports-2026-11-16.md.
 //
 // Functional (non-matching) native rewrite of the XDK float-constant copies
 // sub_820F4920 (vertex bank, +112 float4, dirty mask dev+0) and sub_820F4A30

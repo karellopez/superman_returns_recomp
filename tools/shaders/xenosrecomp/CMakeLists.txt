@@ -19,7 +19,7 @@ endif()
 # Game-specific semantics switch (see patches/). OFF = upstream generic behavior.
 # CONAN_RECOMP = the native-renderer feature set developed on Conan (shared constants,
 # TEX_SCALE, PWL gamma, spec constants, loops/bools fixes...). Mostly generic;
-# see docs/native-port-plan.md section 6 for the few Conan-specific heuristics.
+# see docs/upstream-notes/native-port-plan.md section 6 for the few Conan-specific heuristics.
 option(CONAN_RECOMP "Enable the native-port XenosRecomp feature set" ON)
 
 add_executable(XenosRecompCorpus

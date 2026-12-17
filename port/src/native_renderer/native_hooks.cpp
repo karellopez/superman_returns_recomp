@@ -18,7 +18,7 @@
 //  * The device is taken from each call's r3 (NoteGuestDevice) instead of
 //    Conan's global 0x82C81A64.
 //  * Conan's 27 render-pass hooks, its Present hook and the EXP-047 name
-//    lookup cache are not ported (docs/native-port-plan.md section 2.2); the
+//    lookup cache are not ported (docs/upstream-notes/native-port-plan.md section 2.2); the
 //    kit's JSON draw catalog (d3d_capture_out) is replaced by the simpler
 //    capture record of native_bridge.cpp.
 //  * D3DDevice_Swap at sub_82112050 is already hooked by frame_stats.cpp,

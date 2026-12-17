@@ -1,5 +1,5 @@
 // Backend selection, fallback to Xenos and capture-mode bookkeeping for the
-// native renderer (see native_bridge.h and docs/native-port-plan.md).
+// native renderer (see native_bridge.h and docs/upstream-notes/native-port-plan.md).
 //
 // Not part of the kit: the kit's Conan port selected its backend with a
 // native_renderer cvar and had no fallback or capture build. Everything the
@@ -42,7 +42,7 @@ REXCVAR_DEFINE_STRING(sr_native_capture_out, "native_capture.json", "Superman Re
 #if SR_NATIVE_RENDERER_BUILD
 static_assert(superman_returns::native::profile::kProfileConfirmed,
               "SR_NATIVE=RENDERER needs every hook address and the device layout in "
-              "port/src/native_renderer/game_profile.h confirmed (docs/native-port-plan.md "
+              "port/src/native_renderer/game_profile.h confirmed (docs/upstream-notes/native-port-plan.md "
               "section 8). Build with SR_NATIVE=CAPTURE until then.");
 #endif
 
@@ -312,7 +312,7 @@ std::unique_ptr<rex::system::IGraphicsSystem> CreateNativeGraphicsSystem(
   std::string where;
   if (!ShaderCorpusAvailable(&where)) {
     NativeUnavailable("no offline shader corpus (embedded pack or " + where +
-                      "; tools/shaders, docs/native-port-plan.md section 6)");
+                      "; tools/shaders, docs/upstream-notes/native-port-plan.md section 6)");
   }
   if (REXCVAR_GET(sr_native_ab_mode)) {
     if (!create_xenos_ab) {

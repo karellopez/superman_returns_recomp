@@ -1,5 +1,5 @@
 // NVIDIA DLSS (DLAA and the upscaling modes) on the game's 3D scene, ported
-// from Superman-Returns-PC (docs/rt-dlss-port.md). The mode comes from the
+// from Superman-Returns-PC (docs/upstream-notes/rt-dlss-port.md). The mode comes from the
 // Graphics Options row "NVIDIA DLSS" (sr_dlss: off, quality, balanced,
 // performance, dlaa); DlssMode() maps it to the indices below.
 //

@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { parseContainer, scanContainers, packLibrary, fnv1a64, compileArguments, wireResult } from '../../docs/js/vulkan-preshaders.js';
-import { inspectSpirv } from '../../docs/js/spirv-metadata.js';
-import { buildVulkanLibrary } from '../../docs/js/build-vulkan-library.js';
-import { writePackage } from '../../docs/js/installer.js';
-import { ZipWriter } from '../../docs/js/zip.js';
+import { parseContainer, scanContainers, packLibrary, fnv1a64, compileArguments, wireResult } from '../../docs/upstream-notes/js/vulkan-preshaders.js';
+import { inspectSpirv } from '../../docs/upstream-notes/js/spirv-metadata.js';
+import { buildVulkanLibrary } from '../../docs/upstream-notes/js/build-vulkan-library.js';
+import { writePackage } from '../../docs/upstream-notes/js/installer.js';
+import { ZipWriter } from '../../docs/upstream-notes/js/zip.js';
 
 const root = path.resolve(import.meta.dirname, '../..');
 function container(stage = 'vs') {
@@ -56,10 +56,10 @@ test('generated library replaces a same-name build entry and participates in pac
   assert.deepEqual(progress.at(-1), [8, 8]);
 });
 test('real WebAssembly emitter and DXC compile original local containers', { skip: !fs.existsSync(path.join(root, 'artifacts/shaders/raw')) }, async () => {
-  const { default: emitterFactory } = await import('../../docs/wasm/hlsl.mjs');
-  const { default: dxcFactory } = await import('../../docs/wasm/dxcompiler.mjs');
+  const { default: emitterFactory } = await import('../../docs/upstream-notes/wasm/hlsl.mjs');
+  const { default: dxcFactory } = await import('../../docs/upstream-notes/wasm/dxcompiler.mjs');
   const dxc = await dxcFactory();
-  const common = new Uint8Array(fs.readFileSync(path.join(root, 'docs/wasm/shader_common.h')));
+  const common = new Uint8Array(fs.readFileSync(path.join(root, 'docs/upstream-notes/wasm/shader_common.h')));
   const names = fs.readdirSync(path.join(root, 'artifacts/shaders/raw')).filter((n) => n.endsWith('.bin'));
   const samples = [names.find((n) => n.endsWith('.vs.bin')), names.find((n) => n.endsWith('.ps.bin'))];
   const containers = samples.map((name) => ({ file: name, stage: name.includes('.vs.') ? 'vs' : 'ps', bytes: new Uint8Array(fs.readFileSync(path.join(root, 'artifacts/shaders/raw', name))) }));

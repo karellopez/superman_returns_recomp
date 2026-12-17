@@ -3,7 +3,7 @@ Publishes the package made by tools\package_release.ps1:
   1. the orphan `builds` branch (ZIP or verified parts below 100 MiB;
      one commit, force-pushed, so the history never
      grows): raw.githubusercontent.com serves it with CORS headers, which is how
-     the installer page (docs/) downloads the build in the browser;
+     the installer page (docs/upstream-notes/) downloads the build in the browser;
   2. a GitHub release with the same zip (gh CLI, optional).
 
 Publishing puts a build derived from the game's code on a public repository:
@@ -40,7 +40,7 @@ try {
   # let the browser assemble verified parts when the package is larger.
   & $python (Join-Path $root 'tools/release/stage_build.py') $zip (Join-Path $release 'version.json') $work
   if ($LASTEXITCODE -ne 0) { throw 'Staging the installer download failed' }
-  "Build for the installer page (docs/). Replaced on every release; see the Releases page for the same file.`n" |
+  "Build for the installer page (docs/upstream-notes/). Replaced on every release; see the Releases page for the same file.`n" |
     Set-Content (Join-Path $work 'README.md')
   git -C $work init -q -b builds
   git -C $work add -A

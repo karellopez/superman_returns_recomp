@@ -1,7 +1,7 @@
 // Retail port of the 82783B08 walk from the demo decomp's
 // port/demo_runtime/native_layer_walks.cpp (supermanReturns-demo-decomp): the
 // lock-guarded element walk sub_82783948 (demo 82783B08). See that file and
-// docs/native-demo-ports-2026-11-16.md.
+// docs/upstream-notes/native-demo-ports-2026-11-16.md.
 //
 // Shape (obj = r3, layer = r4, vec = r5, f1): obj+0 -> table of 92-byte layer
 // records; each record is a lock (825FC108 enter, 825F6B90 leave, r4 =

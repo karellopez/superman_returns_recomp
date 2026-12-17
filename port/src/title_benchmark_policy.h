@@ -1,5 +1,5 @@
 #pragma once
-// Title-screen benchmark rules (docs/superpowers/specs/2026-10-28-title-benchmark-design.md).
+// Title-screen benchmark rules (docs/upstream-notes/superpowers/specs/2026-10-28-title-benchmark-design.md).
 // Pure: no SDK, so tests/native exercises them directly.
 #include <algorithm>
 #include <atomic>

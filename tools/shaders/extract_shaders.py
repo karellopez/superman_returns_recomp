@@ -193,7 +193,7 @@ def main():
             scan_file(img, "default.xex[decoded image]", found, occurrences, stats)
             xex_note = f"decoded image scanned ({img})"
         else:
-            xex_note = "no decoded image (run the game with SR_DUMP_IMAGE, see docs/native-port-plan.md)"
+            xex_note = "no decoded image (run the game with SR_DUMP_IMAGE, see docs/upstream-notes/native-port-plan.md)"
 
     for dump_dir in args.dump_dir:
         for p in sorted(Path(dump_dir).glob("*.bin")):

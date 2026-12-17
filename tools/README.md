@@ -14,7 +14,7 @@ Ficam aqui porque o `build.cmd`, os CMake e o código os chamam por caminho.
 | `build_launcher.ps1` | Compila o launcher WPF (.NET) na pasta do jogo e espelha em `artifacts/launcher`. |
 | `build_vulkan.ps1`, `build_vulkan_m2.ps1` | Compilam a base Vulkan avulsa e preparam o emissor de shaders (XenosRecomp) do M2. |
 | `verify_vulkan_m3.ps1` | Roda as suítes nativa, Vulkan e de texturas, os scripts de shader e os testes do launcher. |
-| `native_validate.ps1` | Roteiro de validação do renderer nativo na sua máquina ([`docs/native-port-plan.md`](../docs/native-port-plan.md)). |
+| `native_validate.ps1` | Roteiro de validação do renderer nativo na sua máquina ([`docs/upstream-notes/native-port-plan.md`](../docs/upstream-notes/native-port-plan.md)). |
 | `package_release.ps1`, `publish_release.ps1` | Montam o ZIP de distribuição e o publicam (branch `builds` e release do GitHub). Publicar é deliberado. |
 | `clean.ps1` | Apaga o que é gerado e recriável (veja abaixo). |
 | `shaders/` | Corpus de shaders: extração, tradução, empacotamento e validação (`build_corpus.ps1` é a porta de entrada). |
@@ -32,7 +32,7 @@ Ficam aqui porque o `build.cmd`, os CMake e o código os chamam por caminho.
 | `post_effects_check.ps1`, `post_effects_trace.py` | Teste A/B do `sr_post_effects` (bloom e raios de luz). |
 | `render_scale_check.ps1` | Compara 100, 75 e 50% de resolução interna. |
 | `bisect_codegen_flags.ps1` | Testa uma a uma as opções de registrador do codegen. |
-| `bench_defaults_tmp.ps1` | Versão antiga do bench, das medições do [`checkpoint3`](../docs/checkpoints/checkpoint3.md). |
+| `bench_defaults_tmp.ps1` | Versão antiga do bench, das medições do [`checkpoint3`](../docs/upstream-notes/checkpoints/checkpoint3.md). |
 
 ## `analysis/`: capturar e analisar
 
@@ -45,8 +45,8 @@ Ficam aqui porque o `build.cmd`, os CMake e o código os chamam por caminho.
 | `find_missing_funcs.py`, `find_spin_loops.py` | Procuram funções que a análise estática não achou e laços de espera ativa no código gerado. |
 | `xex_libraries.py`, `inspect_lsfg_dll.py` | Leem metadados do `default.xex` e da `Lossless.dll`, sem copiar dados para o repositório. |
 | `native_ab_compare.py` | Compara dumps A/B do renderer nativo com o Xenos (PSNR). |
-| `trace_functions.py` | Gera cópias instrumentadas (chamadas e escritas) de funções do código gerado, para o *lockstep shadow* das reescritas nativas, em `port/generated/traced/` (ignorado pelo git, porque é derivado do jogo). Rode antes de usar `SR_NATIVE_LAYER_WALK=2`. Detalhes em [native-demo-ports-2026-11-16.md](../docs/native-demo-ports-2026-11-16.md). |
-| `ghidra/ExportDecomp.java` | Script do Ghidra 12.1.3 (modo headless, com XEXLoaderWV) que exporta a descompilação de funções escolhidas. Antes, desmarca como "não retorna" os helpers `__savegprlr`/`__restgprlr`. A linguagem `PowerPC:BE:64:A2ALT` não decodifica VMX128, então funções vetoriais saem truncadas; para elas, a referência continua sendo o C++ gerado. Uso em [native-guest-rewrites-2026-11-16.md](../docs/native-guest-rewrites-2026-11-16.md). |
+| `trace_functions.py` | Gera cópias instrumentadas (chamadas e escritas) de funções do código gerado, para o *lockstep shadow* das reescritas nativas, em `port/generated/traced/` (ignorado pelo git, porque é derivado do jogo). Rode antes de usar `SR_NATIVE_LAYER_WALK=2`. Detalhes em [native-demo-ports-2026-11-16.md](../docs/upstream-notes/native-demo-ports-2026-11-16.md). |
+| `ghidra/ExportDecomp.java` | Script do Ghidra 12.1.3 (modo headless, com XEXLoaderWV) que exporta a descompilação de funções escolhidas. Antes, desmarca como "não retorna" os helpers `__savegprlr`/`__restgprlr`. A linguagem `PowerPC:BE:64:A2ALT` não decodifica VMX128, então funções vetoriais saem truncadas; para elas, a referência continua sendo o C++ gerado. Uso em [native-guest-rewrites-2026-11-16.md](../docs/upstream-notes/native-guest-rewrites-2026-11-16.md). |
 | `frame_timeline_report.py` | Lê o CSV de `SR_FRAME_TIMELINE` e imprime FPS, 1% low, tempo ocupado/bloqueado por estágio e a fração de quadros em que cada estágio foi o limitante. Teste em `tests/tools/test_frame_timeline_report.py`. |
 
 ## Pré-shaders Vulkan e WebAssembly
@@ -57,10 +57,10 @@ gera `superman_returns_vulkan.srvk` e um relatório e aceita `--install <pasta>`
 independentemente os metadados de cada SPIR-V. Dados do jogo ficam locais.
 
 `shaders/build_wasm.ps1` reproduz o emissor Vulkan com Emscripten 4.0.23 e obtém
-o DXC WebAssembly genérico com revisão e SHA-256 fixos. Os módulos em `docs/wasm`
+o DXC WebAssembly genérico com revisão e SHA-256 fixos. Os módulos em `docs/upstream-notes/wasm`
 são ferramentas sem dados do jogo. `shaders/generate_wasm_preshaders.mjs <game>`
 exercita o mesmo fluxo da página em Node. Testes: `node --test tests/web/vulkan-preshaders.test.mjs`.
-Veja [cobertura e instruções](../docs/vulkan-preshaders.md).
+Veja [cobertura e instruções](../docs/upstream-notes/vulkan-preshaders.md).
 
 ## Replay experimental: matriz de CPU
 

@@ -4,7 +4,7 @@
 #include <optional>
 
 // Pure CPU contract for the bounded city path audited in
-// docs/pre-hud-boundary-evidence-2026-10-25.md. No shader hashes, surface sizes,
+// docs/upstream-notes/pre-hud-boundary-evidence-2026-10-25.md. No shader hashes, surface sizes,
 // binds, PSO preparation, SDK readiness, or universal HUD classification here.
 // All proof flags default false; the caller must establish their semantics.
 namespace superman_returns::graphics {

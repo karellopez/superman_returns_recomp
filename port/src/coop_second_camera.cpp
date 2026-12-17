@@ -339,7 +339,7 @@ SecondCameraSnapshot SampleSecondCamera() {
 }
 }  // namespace superman_returns::coop
 
-// Contracts/PCs: docs/coop/GROUND-CAMERA-2026-11-09.md. These callbacks change
+// Contracts/PCs: docs/upstream-notes/coop/GROUND-CAMERA-2026-11-09.md. These callbacks change
 // only the loaded camera register; the global singleton always remains P1's.
 void SrCoopLookCamera(PPCRegister& camera, PPCRegister& port) {
   using namespace superman_returns::coop;

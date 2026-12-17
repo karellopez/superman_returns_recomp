@@ -14,7 +14,7 @@ ImFont* GraphicsOptionsFont();
 // Install creates one persistent UI-owned dialog; the app deletes it before
 // drawer teardown. No guest APT row or guessed callback is inserted.
 // Runtime evidence and exact guest addresses:
-// docs/graphics-pause-integration-2026-10-24.md.
+// docs/upstream-notes/graphics-pause-integration-2026-10-24.md.
 class GraphicsOptionsDialog final : public rex::ui::ImGuiDialog {
  public:
   // Returns nullptr unless an authenticated pause session is already open.

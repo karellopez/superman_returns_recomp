@@ -2,7 +2,7 @@
 // from the demo decomp (supermanReturns-demo-decomp, port/demo_runtime/
 // native_light_test.cpp and native_instance_lod.cpp). See those files for the
 // reconstructed behavior and exactness notes, and
-// docs/native-guest-rewrites-2026-11-16.md for the retail mapping.
+// docs/upstream-notes/native-guest-rewrites-2026-11-16.md for the retail mapping.
 //
 //  * sub_8231A5F8 (demo 8231A830): light influence test + box test 8231A408.
 //    The generated retail body is identical to the demo's, data addresses

@@ -2,7 +2,7 @@
 // the native renderer. Safe to include in every build: without the native
 // sources (CMake SR_NATIVE=OFF) the calls the app makes are inline no-ops.
 //
-// Build levels (CMake SR_NATIVE, docs/native-port-plan.md section 5):
+// Build levels (CMake SR_NATIVE, docs/upstream-notes/native-port-plan.md section 5):
 //   OFF       SR_HAS_NATIVE 0. Nothing native is compiled.
 //   CAPTURE   SR_HAS_NATIVE 1, SR_NATIVE_RENDERER_BUILD 0. Hooks whose address
 //             is confirmed in game_profile.h are compiled and observe only

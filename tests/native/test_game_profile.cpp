@@ -1,6 +1,6 @@
 // game_profile.h invariants that must hold whatever the owner confirms.
 // (tests/tools/test_game_profile.py cross-checks the candidates against
-// docs/data/xdk_match.tsv.)
+// docs/upstream-notes/data/xdk_match.tsv.)
 
 #include <cstdint>
 #include <set>

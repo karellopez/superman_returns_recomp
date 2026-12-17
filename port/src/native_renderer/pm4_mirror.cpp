@@ -2,7 +2,7 @@
 // reference/conan/port/src/native/pm4_mirror.cpp (Conan native renderer).
 // The kit ships no license file at that revision; parts derived from Xenia /
 // ReXGlue keep their BSD license. Changes for Superman Returns are listed in
-// docs/native-port-plan.md section 2.
+// docs/upstream-notes/native-port-plan.md section 2.
 //
 #include "pm4_mirror.h"
 #include "../graphics/guest/constant_snapshot.h"

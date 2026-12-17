@@ -6,8 +6,8 @@
 // here they are roles, so the renderer never names a Conan number.
 //
 // NOTHING IN THIS FILE HAS BEEN CONFIRMED. The candidates come from
-// docs/data/xdk_match.tsv (tools/re/xdk_sigs.py of the kit, run against the
-// owner's image) and from code already in port/src. docs/native-port-plan.md
+// docs/upstream-notes/data/xdk_match.tsv (tools/re/xdk_sigs.py of the kit, run against the
+// owner's image) and from code already in port/src. docs/upstream-notes/native-port-plan.md
 // section 3 gives, for every entry, the evidence so far and how to confirm it
 // locally (section 8: tools/native_validate.ps1).
 //
@@ -30,7 +30,7 @@
 #define SR_HEX(digits) SR_HEX_(digits)
 #define SR_HOOK_ENABLED(role) (SR_CONFIRMED_##role && !SR_ABSENT_##role)
 
-// ---- XDK D3D hook addresses (docs/native-port-plan.md table 3.1) ----------
+// ---- XDK D3D hook addresses (docs/upstream-notes/native-port-plan.md table 3.1) ----------
 
 // Verified generated leaf routines: copy float4s to dev+(start+112/368)*16,
 // then OR the r7 dirty mask into dev+0 / dev+8. No external calls.
@@ -223,7 +223,7 @@ inline constexpr bool kDevicePtrConfirmed = false;
 
 // D3DDevice field offsets. Conan's XDK revision (kit docs/XDK_D3D_NOTES.md);
 // xdk_sigs.py masks load/store immediates, so its exact matches do not prove
-// these. Confirm with the setters in docs/native-port-plan.md table 3.2.
+// these. Confirm with the setters in docs/upstream-notes/native-port-plan.md table 3.2.
 struct DeviceLayout {
   // Confirmed in XDK 2.0.3529 from the draw-time dirty-state flush
   // (sub_820FBBF8 -> sub_821078C0 / sub_82107760 / sub_82107520): each call

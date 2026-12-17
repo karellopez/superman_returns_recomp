@@ -144,7 +144,7 @@ else()
     target_compile_definitions(superman_returns PRIVATE SR_HAS_LSFG=0)
 endif()
 
-# Native renderer ported from rexglue-native-kit (docs/native-port-plan.md):
+# Native renderer ported from rexglue-native-kit (docs/upstream-notes/native-port-plan.md):
 #   OFF      (default) nothing native is built; the executable is unchanged.
 #   CAPTURE  hooks whose address is confirmed in game_profile.h observe only.
 #   RENDERER --sr_renderer=native works; needs every address confirmed

@@ -1,7 +1,7 @@
 // Retail port of the demo decomp's port/demo_runtime/native_draw_segments.cpp
 // (supermanReturns-demo-decomp). Mechanical changes: cvars -> environment
 // variables, demo -> retail addresses (822F54C8->822F5290, 8261D0A8->8261CED0, 0x822F5644u->0x822F540Cu, 0x822F56DCu->0x822F54A4u).
-// See docs/native-demo-ports-2026-11-16.md.
+// See docs/upstream-notes/native-demo-ports-2026-11-16.md.
 //
 // Functional (non-matching) native rewrite of sub_822F5290, which submits the
 // draw segments of one model instance through sub_8261CED0 (flight profile

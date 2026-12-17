@@ -49,7 +49,7 @@ class SupermanReturnsApp : public rex::ReXApp {
   // Pick the graphics backend. With the in-process GPU sources linked, the
   // xenos and trace modes use them (see CreateSrXenosGraphicsSystem);
   // otherwise fall back to the Xenos plugin DLL staged next to the executable.
-  // sr_renderer=native (docs/native-port-plan.md) uses the native renderer
+  // sr_renderer=native (docs/upstream-notes/native-port-plan.md) uses the native renderer
   // when the build and the game profile allow it, else xenos.
   void OnPreSetup(rex::RuntimeConfig& config) override {
     // Test switch SR_AUDIO_NULL=1: the audio system runs normally but nothing

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Compare the native renderer's output with the Xenos output of the same
-guest swap (A/B mode, docs/native-port-plan.md section 8, step 11).
+guest swap (A/B mode, docs/upstream-notes/native-port-plan.md section 8, step 11).
 
 Run the game with
   --sr_renderer=native --sr_native_ab_mode=true

@@ -2,7 +2,7 @@
 // reference/conan/port/src/native/native_graphics_system.cpp (Conan native renderer).
 // The kit ships no license file at that revision; parts derived from Xenia /
 // ReXGlue keep their BSD license. Changes for Superman Returns are listed in
-// docs/native-port-plan.md section 2.
+// docs/upstream-notes/native-port-plan.md section 2.
 //
 // Native graphics system - see native_graphics_system.h.
 //

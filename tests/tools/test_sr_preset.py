@@ -1,5 +1,5 @@
 """port/src/sr_preset.cpp: the Quality preset must be the compiled-in default
-of every option it manages (docs/performance-design.md, decision 7), and every
+of every option it manages (docs/upstream-notes/performance-design.md, decision 7), and every
 managed option must exist."""
 import re
 from pathlib import Path

@@ -1,5 +1,5 @@
 // node --test tests/web
-// Exercises the installer page's modules (docs/js) on real files: a disc
+// Exercises the installer page's modules (docs/upstream-notes/js) on real files: a disc
 // image packed by xdvdfs, a folder layout, and the package written to a folder
 // and to a ZIP. The real game is used when game/ is present.
 import { test } from 'node:test';
@@ -12,9 +12,9 @@ import path from 'node:path';
 import { Writable } from 'node:stream';
 import { openAsBlob } from 'node:fs';
 
-import { openDisc } from '../../docs/js/xdvdfs.js';
-import { findGameFiles, inspectGame, writePackage, XEX_SHA256 } from '../../docs/js/installer.js';
-import { ZipWriter, readZip, entryStream } from '../../docs/js/zip.js';
+import { openDisc } from '../../docs/upstream-notes/js/xdvdfs.js';
+import { findGameFiles, inspectGame, writePackage, XEX_SHA256 } from '../../docs/upstream-notes/js/installer.js';
+import { ZipWriter, readZip, entryStream } from '../../docs/upstream-notes/js/zip.js';
 
 const root = path.resolve(import.meta.dirname, '..', '..');
 const xdvdfs = path.join(root, '.tools', 'xdvdfs', 'xdvdfs.exe');

@@ -1,7 +1,7 @@
 // Retail port of the demo decomp's port/demo_runtime/native_leaf_copies.cpp
 // (supermanReturns-demo-decomp). Mechanical changes: cvars -> environment
 // variables, demo -> retail addresses (82609490->826092B8).
-// See docs/native-demo-ports-2026-11-16.md.
+// See docs/upstream-notes/native-demo-ports-2026-11-16.md.
 //
 // Functional (non-matching) native rewrite of a hot guest leaf on the
 // render thread (flight profile 12/11/2026: 1.25% and 1.37% own samples of

@@ -1,5 +1,5 @@
 // Builds without the NVIDIA NGX SDK (SR_DLSS=OFF): DLSS stays off. dlss.cpp
-// is the implementation (docs/rt-dlss-port.md).
+// is the implementation (docs/upstream-notes/rt-dlss-port.md).
 
 #include "native_renderer.h"
 

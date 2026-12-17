@@ -7,7 +7,7 @@
 namespace superman_returns::graphics {
 // Audited translated shader contracts. All values are canonical world XYZ,
 // after each shader's own transforms/skinning and before projection/fixups.
-// See docs/post-vertex-world-contracts-2026-10-24.md for per-family evidence.
+// See docs/upstream-notes/post-vertex-world-contracts-2026-10-24.md for per-family evidence.
 inline uint32_t WorldPositionTexcoord(uint64_t shader) {
   switch(shader) {
     case 0x2C45BFFE76D77398ull: return 2;

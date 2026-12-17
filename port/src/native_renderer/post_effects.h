@@ -5,7 +5,7 @@
 // against the trace CSV below.
 //
 // DERIVED FROM THE TRACE, NOT FROM THE GAME CODE. Every entry comes from
-// docs/data/gpu_groups_gameplay_intel_uhd.csv (sr_renderer=trace, 120 frames
+// docs/upstream-notes/data/gpu_groups_gameplay_intel_uhd.csv (sr_renderer=trace, 120 frames
 // in the first street of a new game, i5-13420H + Intel UHD). Semantics
 // (downsample, blur...) are guesses from the render-target sizes; none was
 // confirmed in RenderDoc, and the effect of skipping them on the image and on

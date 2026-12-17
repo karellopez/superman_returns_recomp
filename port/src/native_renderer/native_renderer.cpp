@@ -2,7 +2,7 @@
 // reference/conan/port/src/native/native_renderer.cpp (Conan native renderer).
 // The kit ships no license file at that revision; parts derived from Xenia /
 // ReXGlue keep their BSD license. Changes for Superman Returns are listed in
-// docs/native-port-plan.md section 2.
+// docs/upstream-notes/native-port-plan.md section 2.
 //
 #include "native_renderer.h"
 #include "../graphics/texture_mods/texture_mods_runtime.h"
@@ -1260,7 +1260,7 @@ bool LogUnsupportedOnce(const char* category, uint64_t key, const char* detail) 
     std::lock_guard<std::mutex> lock(mutex);
     if (!seen.emplace(category, key).second) return false;
   }
-  REXLOG_WARN("native: unsupported {} ({:X}){}{} - logged once; see docs/native-port-plan.md", category,
+  REXLOG_WARN("native: unsupported {} ({:X}){}{} - logged once; see docs/upstream-notes/native-port-plan.md", category,
               key, detail ? ": " : "", detail ? detail : "");
   return true;
 }
@@ -1329,7 +1329,7 @@ bool Renderer::EnsureInitialized() {
   REXLOG_INFO("native texture tracking: mode={}",texture_tracking_mode_==TextureTrackingMode::On?"on":texture_tracking_mode_==TextureTrackingMode::Compare?"compare":"off");
   // Tracking proofs replace the once-per-frame hash of small buffers, checked
   // lock-free through the runtime's fast view (~0.5 ms/frame less front end,
-  // docs/perf-hunt-game-xenia-2026-10-28.md). SR_NATIVE_BUFFER_TRACKING=0
+  // docs/upstream-notes/perf-hunt-game-xenia-2026-10-28.md). SR_NATIVE_BUFFER_TRACKING=0
   // restores the hash.
   const char* buffer_tracking_env=std::getenv("SR_NATIVE_BUFFER_TRACKING");
   buffer_tracking_=texture_tracking_mode_==TextureTrackingMode::On &&
