@@ -30,6 +30,22 @@ bool RemapTextureBindings(std::span<const TextureBindingRequest> requests,DrawBi
   }
   error={};return true;
 }
+namespace {
+void WriteShaderTextureTable(std::span<const TextureBindingRequest> requests,const DrawBindings& bindings,std::byte* shared) {
+  // The translated game shaders (XenosRecomp) read 16 fetch slots per dimension: the 2D index of slot r at
+  // shared[r*4], its 3D index at shared[64+r*4], its cube index at shared[128+r*4] and its sampler at
+  // shared[192+r*4] - the table the D3D12 renderer writes. A dimension the slot does not use reads that
+  // dimension's dummy texture (an index no request took).
+  std::array<int,32> slot_dimension;slot_dimension.fill(-1);std::array<uint32_t,3> used{};
+  for(const auto& r:requests) {slot_dimension[r.slot]=int(r.dimension);++used[uint32_t(r.dimension)];}
+  std::array<uint32_t,64> table{};
+  for(uint32_t r=0;r<16;++r) {
+    for(uint32_t d=0;d<3;++d) table[d*16+r]=slot_dimension[r]==int(d)?bindings.texture_indices[r]:std::min(used[d],31u);
+    table[48+r]=bindings.sampler_indices[r];
+  }
+  std::memcpy(shared,table.data(),sizeof(table));
+}
+}
 bool BuildBindings(const guest::DrawPacket& draw,std::byte* block,DrawBindings& out,Error& error,uint32_t copy_banks) {
   out=DrawBindings{};
   out.vertex_buffers.fill(DummyBuffer);
@@ -75,11 +91,8 @@ bool BuildBindings(const guest::DrawPacket& draw,std::byte* block,DrawBindings& 
     } else {meta={31,0,0,0};}
     std::memcpy(shared+512+i*16,&meta,16);
   }
-  for(uint32_t slot=0;slot<32;++slot) {
-    out.sampler_indices[slot]=slot;
-    std::memcpy(shared+slot*4,&out.texture_indices[slot],4);
-    std::memcpy(shared+128+slot*4,&out.sampler_indices[slot],4);
-  }
+  for(uint32_t slot=0;slot<32;++slot) out.sampler_indices[slot]=slot;
+  WriteShaderTextureTable(std::span<const TextureBindingRequest>(requests.data(),request_count),out,shared);
   error={};return true;
 }
 bool PlanSampler(std::span<const uint32_t,6> fetch,const VkPhysicalDeviceFeatures& features,
