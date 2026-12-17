@@ -12,7 +12,7 @@ namespace rex::ui {class ImGuiDialog; class ImGuiDrawer;}
 
 namespace superman_returns::graphics::linux_settings {
 
-inline constexpr int kRowCount = 11;  // the settings screen shows exactly 11 rows (3 pages)
+inline constexpr int kRowCount = 12;  // the settings screen shows 12 rows (3 pages of 5; tools/graphics/native_graphics_apt.py --rows 12)
 
 // Reads <user data>/settings.ini and sets the options for this start. Must run before the window is made
 // (ReXApp::OnConfigurePaths). An option given on the command line (or as a REX_* environment variable) keeps

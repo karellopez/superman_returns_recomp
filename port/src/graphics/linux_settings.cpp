@@ -35,7 +35,7 @@ namespace superman_returns::graphics::linux_settings {
 namespace {
 
 enum Row {
-  kResolution, kDisplayMode, kAspect, kFpsLimit, kVsync, kFxaa, kTextureFilter, kFpsCounter,
+  kResolution, kDisplayMode, kAspect, kHud, kFpsLimit, kVsync, kFxaa, kTextureFilter, kFpsCounter,
   kRenderScale, kMsaa, kFsr
 };
 struct RowInfo {
@@ -49,6 +49,7 @@ constexpr std::array<RowInfo, kRowCount> kRows{{
     {"RESOLUTION", "resolution", "window_width", true, false},
     {"DISPLAY MODE", "display_mode", "fullscreen", true, false},
     {"ASPECT RATIO", "aspect", "sr_aspect", true, false},
+    {"HUD", "hud", "sr_hud_edges", false, false},
     {"FPS LIMIT", "fps_limit", "sr_native_fps_limit", false, false},
     {"VSYNC", "vsync", "vsync", false, false},
     {"FXAA", "antialiasing", "sr_native_fxaa", false, false},
@@ -60,8 +61,9 @@ constexpr std::array<RowInfo, kRowCount> kRows{{
 }};
 constexpr std::array<int, 5> kFpsValues{30, 45, 60, 90, 0};
 constexpr std::array<int, 5> kFilterValues{1, 2, 4, 8, 16};
-// Defaults = the Steam Deck: 1280x800 fullscreen, 16:10, 30 FPS, VSync on, FXAA on, 16x anisotropic filtering.
-constexpr std::array<int, kRowCount> kDefaults{0, 0, 0, 0, 1, 1, 4, 0, 0, 0, 0};
+// Defaults = the Steam Deck: 1280x800 fullscreen, 16:10, the HUD at the screen edges, 30 FPS, VSync on, FXAA on,
+// 16x anisotropic filtering.
+constexpr std::array<int, kRowCount> kDefaults{0, 0, 0, 0, 0, 1, 1, 4, 0, 0, 0, 0};
 
 struct State {
   std::mutex mutex;
@@ -124,6 +126,7 @@ std::vector<std::string> Options(const State& s, int row) {
     }
     case kDisplayMode: return {"FULLSCREEN", "WINDOWED"};
     case kAspect: return {"16:10", "16:9"};
+    case kHud: return {"SCREEN EDGES", "16:9 AREA"};
     case kFpsLimit: return {"30", "45", "60", "90", "UNLIMITED"};
     case kTextureFilter: return {"TRILINEAR", "2X", "4X", "8X", "16X"};
     case kVsync: case kFxaa: case kFpsCounter: return {"OFF", "ON"};
@@ -135,6 +138,7 @@ std::string IniValue(const State& s, int row, int value) {
     case kResolution: return s.resolutions[size_t(value)];
     case kDisplayMode: return value ? "Windowed" : "Fullscreen";
     case kAspect: return value ? "16:9" : "16:10";
+    case kHud: return value ? "16:9area" : "edges";
     case kFpsLimit: return std::to_string(kFpsValues[size_t(value)]);
     case kVsync: case kFpsCounter: return value ? "true" : "false";
     case kFxaa: return value ? "FXAA" : "Off";
@@ -159,6 +163,11 @@ bool ParseIniValue(State& s, int row, std::string_view raw, int& value) {
     case kAspect:
       if (v == "16:10") value = 0;
       else if (v == "16:9") value = 1;
+      else return false;
+      return true;
+    case kHud:
+      if (v == "edges") value = 0;
+      else if (v == "16:9area") value = 1;
       else return false;
       return true;
     case kFpsLimit:
@@ -192,6 +201,7 @@ bool OptionIndex(State& s, int row, int& value) {
       return true;
     case kDisplayMode: value = rex::cvar::Query<bool>("fullscreen") ? 0 : 1; return true;
     case kAspect: value = rex::cvar::Query<std::string>("sr_aspect") == "16:9" ? 1 : 0; return true;
+    case kHud: value = rex::cvar::Query<bool>("sr_hud_edges") ? 0 : 1; return true;
     case kFpsLimit: {
       const int fps = rex::cvar::Query<int32_t>("sr_native_fps_limit");
       for (size_t i = 0; i < kFpsValues.size(); ++i) if (fps == kFpsValues[i]) {value = int(i); return true;}
@@ -218,6 +228,7 @@ void SetOption(State& s, int row, int value) {
     }
     case kDisplayMode: rex::cvar::SetFlagByName("fullscreen", value ? "false" : "true"); break;
     case kAspect: rex::cvar::SetFlagByName("sr_aspect", value ? "16:9" : "16:10"); break;
+    case kHud: rex::cvar::SetFlagByName("sr_hud_edges", value ? "false" : "true"); break;
     case kFpsLimit: rex::cvar::SetFlagByName("sr_native_fps_limit", std::to_string(kFpsValues[size_t(value)])); break;
     case kVsync: rex::cvar::SetFlagByName("vsync", value ? "true" : "false"); break;
     case kFxaa: rex::cvar::SetFlagByName("sr_native_fxaa", value ? "true" : "false"); break;
@@ -384,7 +395,9 @@ bool Query(int row, int field, int& number, std::string& text, bool& is_text) {
       return true;
     }
     case 5:
-      text = info.soon ? "Coming soon" : info.restart ? "Applies after a restart" : "Applies at once";
+      text = info.soon ? "Coming soon" : row == kHud ? "16:10 only: the HUD at the real top and bottom of the screen or "
+                                                      "inside the 16:9 area like the menus; applies at once"
+             : info.restart ? "Applies after a restart" : "Applies at once";
       return true;
     default: is_text = false; return false;
   }
