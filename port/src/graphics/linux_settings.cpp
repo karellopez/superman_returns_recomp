@@ -29,6 +29,10 @@ REXCVAR_DEFINE_BOOL(vsync, true, "Superman Returns Native",
 
 namespace superman_returns::graphics::vulkan {
 void SetFxaaActive(bool active);
+enum class Upscaler : uint32_t;
+void SetRenderScalePercent(uint32_t percent);
+void SetUpscaler(Upscaler mode);
+void SetFsrSharpness(uint32_t percent);
 }
 
 namespace superman_returns::graphics::linux_settings {
@@ -36,7 +40,7 @@ namespace {
 
 enum Row {
   kResolution, kDisplayMode, kAspect, kHud, kFpsLimit, kVsync, kFxaa, kTextureFilter, kShadowQuality, kFpsCounter,
-  kRenderScale, kMsaa, kFsr
+  kRenderScale, kUpscaler, kFsrSharpness, kMsaa
 };
 struct RowInfo {
   const char* label;
@@ -56,17 +60,23 @@ constexpr std::array<RowInfo, kRowCount> kRows{{
     {"TEXTURE FILTER", "texture_filter", "sr_native_anisotropic_filtering", true, false},
     {"SHADOW QUALITY", "shadow_quality", "sr_native_shadow_quality", true, false},
     {"FPS COUNTER", "fps_counter", "", false, false},
-    {"RENDER SCALE", "", "", false, true},
+    {"RENDER SCALE", "render_scale", "sr_native_render_scale", false, false},
+    {"UPSCALER", "upscaler", "sr_native_upscaler", false, false},
+    {"FSR 1 SHARPNESS", "fsr_sharpness", "sr_native_fsr_sharpness", false, false},
     {"MSAA", "", "", false, true},
-    {"AMD FSR 1", "", "", false, true},
 }};
 constexpr std::array<int, 6> kFpsValues{30, 45, 60, 90, 120, 0};
 constexpr std::array<int, 5> kFilterValues{1, 2, 4, 8, 16};
 // Shadow map size per cascade: LOW = the game's own 640x640, MEDIUM = 2x (1280x1280), HIGH = 4x (2560x2560).
 constexpr std::array<int, 3> kShadowValues{1, 2, 4};
+// Render scale in percent of the output picture (below 100 = upscaled, above 100 = supersampling), the upscaler
+// below 100 (AMD FidelityFX FSR 1 or bilinear) and the FSR 1 sharpening (RCAS) in percent of AMD's maximum.
+constexpr std::array<int, 8> kScaleValues{50, 67, 75, 85, 100, 125, 150, 200};
+constexpr std::array<int, 6> kSharpnessValues{0, 20, 40, 60, 80, 100};
 // Defaults = the Steam Deck: 1280x800 fullscreen, 16:10, the HUD at the screen edges, 30 FPS, VSync on, FXAA on,
-// 16x anisotropic filtering, MEDIUM shadows.
-constexpr std::array<int, kRowCount> kDefaults{0, 0, 0, 0, 0, 1, 1, 4, 1, 0, 0, 0, 0};
+// 16x anisotropic filtering, MEDIUM shadows, render scale 100 % (FSR 1 as the upscaler when it is lowered, sharpness
+// 80 %).
+constexpr std::array<int, kRowCount> kDefaults{0, 0, 0, 0, 0, 1, 1, 4, 1, 0, 4, 0, 4, 0};
 
 struct State {
   std::mutex mutex;
@@ -134,6 +144,17 @@ std::vector<std::string> Options(const State& s, int row) {
     case kShadowQuality: return {"LOW", "MEDIUM", "HIGH"};
     case kTextureFilter: return {"TRILINEAR", "2X", "4X", "8X", "16X"};
     case kVsync: case kFxaa: case kFpsCounter: return {"OFF", "ON"};
+    case kRenderScale: {
+      std::vector<std::string> out;
+      for (int v : kScaleValues) out.push_back(std::to_string(v) + "%");
+      return out;
+    }
+    case kUpscaler: return {"AMD FSR 1", "BILINEAR"};
+    case kFsrSharpness: {
+      std::vector<std::string> out;
+      for (int v : kSharpnessValues) out.push_back(v ? std::to_string(v) + "%" : "OFF");
+      return out;
+    }
     default: return {"COMING SOON"};
   }
 }
@@ -148,6 +169,9 @@ std::string IniValue(const State& s, int row, int value) {
     case kFxaa: return value ? "FXAA" : "Off";
     case kTextureFilter: return value ? "Anisotropic" + std::to_string(kFilterValues[size_t(value)]) + "x" : "Trilinear";
     case kShadowQuality: return std::to_string(kShadowValues[size_t(value)]);
+    case kRenderScale: return std::to_string(kScaleValues[size_t(value)]);
+    case kUpscaler: return value ? "bilinear" : "fsr1";
+    case kFsrSharpness: return std::to_string(kSharpnessValues[size_t(value)]);
     default: return {};
   }
 }
@@ -198,6 +222,19 @@ bool ParseIniValue(State& s, int row, std::string_view raw, int& value) {
       for (size_t i = 0; i < kShadowValues.size(); ++i)
         if (v == std::to_string(kShadowValues[i])) {value = int(i); return true;}
       return false;
+    case kRenderScale:
+      for (size_t i = 0; i < kScaleValues.size(); ++i)
+        if (v == std::to_string(kScaleValues[i])) {value = int(i); return true;}
+      return false;
+    case kUpscaler:
+      if (v == "fsr1") value = 0;
+      else if (v == "bilinear") value = 1;
+      else return false;
+      return true;
+    case kFsrSharpness:
+      for (size_t i = 0; i < kSharpnessValues.size(); ++i)
+        if (v == std::to_string(kSharpnessValues[i])) {value = int(i); return true;}
+      return false;
     default: return false;
   }
 }
@@ -228,6 +265,22 @@ bool OptionIndex(State& s, int row, int& value) {
       for (size_t i = 0; i < kShadowValues.size(); ++i) if (quality == kShadowValues[i]) {value = int(i); return true;}
       return false;
     }
+    case kRenderScale: {
+      const int percent = int(rex::cvar::Query<double>("sr_native_render_scale") * 100.0 + 0.5);
+      for (size_t i = 0; i < kScaleValues.size(); ++i) if (percent == kScaleValues[i]) {value = int(i); return true;}
+      return false;
+    }
+    case kUpscaler: {
+      const auto mode = Lower(rex::cvar::Query<std::string>("sr_native_upscaler"));
+      if (mode != "fsr1" && mode != "bilinear") return false;
+      value = mode == "bilinear";
+      return true;
+    }
+    case kFsrSharpness: {
+      const int sharpness = rex::cvar::Query<int32_t>("sr_native_fsr_sharpness");
+      for (size_t i = 0; i < kSharpnessValues.size(); ++i) if (sharpness == kSharpnessValues[i]) {value = int(i); return true;}
+      return false;
+    }
     default: return false;
   }
 }
@@ -253,6 +306,16 @@ void SetOption(State& s, int row, int value) {
       rex::cvar::SetFlagByName("sr_native_shadow_quality", std::to_string(kShadowValues[size_t(value)]));
       break;
     case kFpsCounter: s.fps_counter.store(value != 0); break;
+    case kRenderScale: {
+      const int percent = kScaleValues[size_t(value)];
+      rex::cvar::SetFlagByName("sr_native_render_scale", std::to_string(percent / 100) + "." +
+                                                          (percent % 100 < 10 ? "0" : "") + std::to_string(percent % 100));
+      break;
+    }
+    case kUpscaler: rex::cvar::SetFlagByName("sr_native_upscaler", value ? "bilinear" : "fsr1"); break;
+    case kFsrSharpness:
+      rex::cvar::SetFlagByName("sr_native_fsr_sharpness", std::to_string(kSharpnessValues[size_t(value)]));
+      break;
     default: break;
   }
 }
@@ -416,6 +479,11 @@ bool Query(int row, int field, int& number, std::string& text, bool& is_text) {
                                                       "inside the 16:9 area like the menus; applies at once"
              : row == kShadowQuality ? "Size of the sun's shadow maps: LOW = the game's own 640x640, MEDIUM = 1280x1280, "
                                        "HIGH = 2560x2560 (finer shadow edges); applies after a restart"
+             : row == kRenderScale ? "Size of the 3D picture: below 100% it is drawn smaller and upscaled (faster), above "
+                                     "100% larger and scaled down (supersampling); the HUD stays sharp; applies at once"
+             : row == kUpscaler ? "How a render scale below 100% is brought to the screen: AMD FSR 1 (sharper edges) or "
+                                  "bilinear; applies at once"
+             : row == kFsrSharpness ? "AMD FSR 1 sharpening (RCAS) after the upscale; OFF = none; applies at once"
              : info.restart ? "Applies after a restart" : "Applies at once";
       return true;
     default: is_text = false; return false;
@@ -436,6 +504,10 @@ bool Change(int row, int value) {
     SetOption(s, row, value);
     if (row == kFpsLimit) superman_returns::native::SetGuestRenderSchedulerTarget(kFpsValues[size_t(value)]);
     if (row == kFxaa) superman_returns::graphics::vulkan::SetFxaaActive(value != 0);
+    // The renderer takes these at its next frame.
+    if (row == kRenderScale) superman_returns::graphics::vulkan::SetRenderScalePercent(uint32_t(kScaleValues[size_t(value)]));
+    if (row == kUpscaler) superman_returns::graphics::vulkan::SetUpscaler(superman_returns::graphics::vulkan::Upscaler(value));
+    if (row == kFsrSharpness) superman_returns::graphics::vulkan::SetFsrSharpness(uint32_t(kSharpnessValues[size_t(value)]));
   }
   const bool saved = Save(s);
   REXLOG_INFO("settings: {}={} ({}){}", info.key, IniValue(s, row, value),

@@ -309,8 +309,8 @@ bool SrNativeGraphicsAptCall(PPCRegister& result,PPCRegister& count,PPCRegister&
   const int32_t row=arg(1),field=arg(2);
   using namespace superman_returns::graphics;
 #ifndef _WIN32
-  // Linux: the rows of linux_settings.h (resolution, screen shape, frame-rate limit, VSync, FXAA, texture
-  // filtering, FPS counter; render scale, MSAA and FSR 1 shown as coming soon).
+  // Linux: the rows of linux_settings.h (resolution, screen shape, HUD, frame-rate limit, VSync, FXAA, texture
+  // filtering, shadow quality, FPS counter, render scale, upscaler, FSR 1 sharpness; MSAA shown as coming soon).
   {
     int answer=-1;std::string text;bool string=false;
     if(operation==21330 && row==-1 && (field==0 || field==1)) {

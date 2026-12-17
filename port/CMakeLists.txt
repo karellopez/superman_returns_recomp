@@ -341,11 +341,12 @@ if((WIN32 AND EXISTS "${SR_REXGPU_SOURCE_DIR}/src/graphics/d3d12/command_process
         # the SDK's own (rex::hash_file) through a small build helper.
         add_executable(sr_hash_file src/build_tools/hash_file.cpp)
         target_link_libraries(sr_hash_file PRIVATE rex::runtime)
-        # The Linux settings screen answers two rows more than the original (13: the HUD placement in 16:10 and
-        # the shadow quality); without --rows the generator makes the original 11-row screen byte for byte.
+        # The Linux settings screen answers three rows more than the original (14: the HUD placement in 16:10, the
+        # shadow quality, and the render scale's upscaler and FSR 1 sharpness in place of the old FSR line); without
+        # --rows the generator makes the original 11-row screen byte for byte.
         set(SR_NATIVE_UI_ROWS)
         if(NOT WIN32)
-            set(SR_NATIVE_UI_ROWS --rows 13)
+            set(SR_NATIVE_UI_ROWS --rows 14)
         endif()
         add_custom_command(OUTPUT "${SR_NATIVE_UI_RECIPE}"
             COMMAND ${CMAKE_COMMAND} -E env "SR_HASH_FILE_TOOL=$<TARGET_FILE:sr_hash_file>"
