@@ -47,7 +47,8 @@ void WriteShaderTextureTable(std::span<const TextureBindingRequest> requests,con
   std::memcpy(shared,table.data(),sizeof(table));
 }
 }
-bool BuildBindings(const guest::DrawPacket& draw,std::byte* block,DrawBindings& out,Error& error,uint32_t copy_banks,uint32_t volume_slots) {
+bool BuildBindings(const guest::DrawPacket& draw,std::byte* block,DrawBindings& out,Error& error,uint32_t copy_banks,uint32_t volume_slots,
+                   const uint16_t* slot_scale) {
   out=DrawBindings{};
   out.vertex_buffers.fill(DummyBuffer);
   std::array<TextureBindingRequest,32> requests;size_t request_count=0;
@@ -59,7 +60,8 @@ bool BuildBindings(const guest::DrawPacket& draw,std::byte* block,DrawBindings& 
     if(dim==1 && (volume_slots>>slot&1u)) dim=2;
     uint32_t gamma=0;
     if(((fetch[0]>>2)&3)==3 && ((fetch[0]>>4)&3)==3 && ((fetch[0]>>6)&3)==3) gamma=0x80000000u;
-    requests[request_count++]={slot,TextureResourceId(fetch),TextureDimension(dim-1),gamma};
+    const uint32_t scale=slot_scale?uint32_t(slot_scale[slot]&0xfffu)<<16:0u;
+    requests[request_count++]={slot,TextureResourceId(fetch),TextureDimension(dim-1),gamma|scale};
   }
   if(!RemapTextureBindings(std::span<const TextureBindingRequest>(requests.data(),request_count),out,error)) return false;
   std::array<uint8_t,32> stream_index;stream_index.fill(0xff);uint32_t streams=0;

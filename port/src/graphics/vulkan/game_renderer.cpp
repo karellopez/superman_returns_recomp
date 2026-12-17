@@ -325,6 +325,7 @@ bool GameRenderer::Draw(const guest::DrawPacket& draw,VkCommandBuffer command,Er
   lap(RecordProfile::kTargets);
   const auto current_costume = costume_generation ? costume_generation() : 0;
   uint32_t volume_slots=0;  // stacked 2D fetches bound to a 3D resolve volume (read through the 3D descriptors)
+  std::array<uint16_t,32> slot_scale{};  // host/guest size of a volume larger than its fetch (the scaled shadow map), 8.8
   for(uint32_t slot=0;slot<32;++slot) if((draw.texture_fetch[slot][0]&3)==2) {
     auto id=TextureResourceId(draw.texture_fetch[slot]);
     // Only the value is read: look it up in place and Hold it, with no shared_ptr copy per slot.
@@ -344,7 +345,12 @@ bool GameRenderer::Draw(const guest::DrawPacket& draw,VkCommandBuffer command,Er
         if(!resources_.BindTextureView(id,selected,mapping,e)) return false;resolve_views_[id]={owner,mapping};current=find_held();
       }
     }
-    if(current && current->view_type==VK_IMAGE_VIEW_TYPE_3D && IsStacked2DFetch(draw.texture_fetch[slot])) volume_slots|=1u<<slot;
+    if(current && current->view_type==VK_IMAGE_VIEW_TYPE_3D && IsStacked2DFetch(draw.texture_fetch[slot])) {
+      volume_slots|=1u<<slot;
+      const uint32_t guest_width=(draw.texture_fetch[slot][2]&8191)+1;
+      if(current->extent.width>guest_width)
+        slot_scale[slot]=uint16_t(std::min<uint32_t>(4095,(current->extent.width*256+guest_width/2)/guest_width));
+    }
     if(current && current->state==&state_) {
       if(!state_.Transition(command,current->handle,{VK_IMAGE_ASPECT_COLOR_BIT,0,current->mips,0,current->layers},ImageUsage::Sampled(),e)) return false;
       continue;
@@ -392,7 +398,7 @@ bool GameRenderer::Draw(const guest::DrawPacket& draw,VkCommandBuffer command,Er
       reused=constant_bank_cache_.Find(serial_,constants.chunk.get(),draw.constants,vs_usage,ps_usage);
     }
     if(profiling_) {profile_.vs_constant_reuses+=reused.vs;profile_.ps_constant_reuses+=reused.ps;}
-    DrawBindings bindings;if(!BuildBindings(draw,constants.data,bindings,e,(reused.vs?0u:1u)|(reused.ps?0u:2u),volume_slots)) return false;
+    DrawBindings bindings;if(!BuildBindings(draw,constants.data,bindings,e,(reused.vs?0u:1u)|(reused.ps?0u:2u),volume_slots,slot_scale.data())) return false;
     lap(RecordProfile::kBindings);
     if(!descriptors_.Prepare(bindings,draw.texture_fetch,resources_,serial_,constants,descriptors,e)) return false;
     if(reused.vs) descriptors.dynamic_offsets[0]=reused.vs_offset;

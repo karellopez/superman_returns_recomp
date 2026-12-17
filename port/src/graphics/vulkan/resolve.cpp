@@ -45,6 +45,11 @@ ResolvePlan PlanResolveRegion(const guest::ResolvePacket& packet,const guest::Su
      !((fetch[4]>>2)&255u) && out.destination_size.width<=2048 && out.destination_size.height<=2048) {
     out.volume=true;out.destination_size.depth=out.destination_layers;out.destination_layers=1;out.destination_layer=0;
   }
+  // The scaled shadow map (shadow quality): its resolved texture is as many times larger as the target. The game
+  // reads it with coordinates from 0 to 1; texel offsets stay in guest texels (TEX_SCALE, descriptors.cpp).
+  if(packet.destination_scale>1 && !packet.level) {
+    out.destination_size.width*=packet.destination_scale;out.destination_size.height*=packet.destination_scale;
+  }
   uint32_t width=std::max(1u,out.destination_size.width>>packet.level),height=std::max(1u,out.destination_size.height>>packet.level);
   auto r=packet.has_source_rect?packet.source:guest::Rect{0,0,int32_t(std::min(width,source.geometry.width)),int32_t(std::min(height,source.geometry.height))};
   if(r.left<0 || r.top<0 || r.right<r.left || r.bottom<r.top) return fail("Invalid resolve rectangle");

@@ -43,7 +43,9 @@ SR_TEST(native_vulkan_rejects_options_it_cannot_apply) {
   options={};options.render_scale=2;SR_CHECK(!ValidateNativeApi(NativeApi::kVulkan,true,options,error));
   options={};options.msaa_samples=4;SR_CHECK(!ValidateNativeApi(NativeApi::kVulkan,true,options,error));
   options={};options.ab_mode=true;SR_CHECK(!ValidateNativeApi(NativeApi::kVulkan,true,options,error));
-  options={};options.shadow_quality=2;SR_CHECK(!ValidateNativeApi(NativeApi::kVulkan,true,options,error));
+  options={};options.shadow_quality=2;SR_CHECK(ValidateNativeApi(NativeApi::kVulkan,true,options,error));
+  options={};options.shadow_quality=4;SR_CHECK(ValidateNativeApi(NativeApi::kVulkan,true,options,error));
+  options={};options.shadow_quality=5;SR_CHECK(!ValidateNativeApi(NativeApi::kVulkan,true,options,error));
   options={};options.bloom_quality=2;SR_CHECK(!ValidateNativeApi(NativeApi::kVulkan,true,options,error));
   options={};options.anisotropic_filtering=16;SR_CHECK(ValidateNativeApi(NativeApi::kVulkan,true,options,error));
   options={};options.foliage_antialiasing=true;SR_CHECK(!ValidateNativeApi(NativeApi::kVulkan,true,options,error));

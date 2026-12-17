@@ -4,6 +4,7 @@
 #include "../../native_renderer/pm4_mirror.h"
 #include "../fixed16_color.h"
 #include <algorithm>
+#include <atomic>
 #include <bit>
 #include <cmath>
 #include <chrono>
@@ -114,6 +115,7 @@ BufferUpdate Buffer(const CapturedMemory &m, const BufferPlan &plan) {
   }
   return out;
 }
+std::atomic<uint32_t> shadow_map_scale{1};
 SurfaceDesc Surface(const CapturedMemory &m, uint32_t object, bool depth) {
   if (!object)
     return {};
@@ -128,6 +130,12 @@ SurfaceDesc Surface(const CapturedMemory &m, uint32_t object, bool depth) {
       out.geometry.height == aspect::kGuestHeight169) {
     out.geometry.height = aspect::kGuestHeight1610;
     out.grown = true;
+  }
+  if (const uint32_t scale = shadow_map_scale.load(std::memory_order_relaxed);
+      scale > 1 && IsShadowMapSurface(out.geometry, depth)) {
+    out.geometry.width *= scale;
+    out.geometry.height *= scale;
+    out.scale = scale;
   }
   return out;
 }
@@ -186,6 +194,13 @@ void DeviceState(DrawPacket &d, uint32_t device,const State &mirror) {
   d.has_device_state = true;
 }
 } // namespace
+void SetShadowMapScale(uint32_t scale) {
+  shadow_map_scale.store(std::clamp(scale, 1u, 4u), std::memory_order_relaxed);
+}
+uint32_t ShadowMapScale() { return shadow_map_scale.load(std::memory_order_relaxed); }
+bool IsShadowMapSurface(const SurfaceGeometry &g, bool depth) {
+  return !depth && g.format == 4 && g.width == g.height && g.width >= 512 && g.width <= 1024;
+}
 void FinalizeDrawConstants(DrawPacket &d) {
   uint32_t mode=d.registers[0x205];float scale=0,offset=0;
   bool polygonal=d.primitive==Primitive::kTriangles || d.primitive==Primitive::kTriangleStrip || d.primitive==Primitive::kQuads || d.primitive==Primitive::kRectangles;
@@ -211,11 +226,30 @@ void FinalizeDrawConstants(DrawPacket &d) {
               float(d.colors[0].geometry.height)};
   else if (d.depth.id)
     target = {float(d.depth.geometry.width), float(d.depth.geometry.height)};
+  // A draw into the scaled shadow map: the shader constants stay in guest pixels (target, pixel positions), the
+  // viewport and scissor cover the larger host target.
+  const uint32_t target_scale = d.colors[0].id ? d.colors[0].scale : 1;
+  if (target_scale > 1) {
+    target.width /= float(target_scale);
+    target.height /= float(target_scale);
+  }
   if (d.has_device_state)
     d.viewport =
         NormalizeViewport(d.viewport, {1280, 720},
                           screen ? std::optional(target) : std::nullopt, 1);
   auto size = screen ? target : Extent{d.viewport.width, d.viewport.height};
+  if (target_scale > 1) {
+    const float s = float(target_scale);
+    d.viewport.x *= s;
+    d.viewport.y *= s;
+    d.viewport.width *= s;
+    d.viewport.height *= s;
+    auto scaled = [&](int32_t v) {
+      return int32_t(std::clamp<int64_t>(int64_t(v) * target_scale, INT32_MIN, INT32_MAX));
+    };
+    d.scissor = {scaled(d.scissor.left), scaled(d.scissor.top), scaled(d.scissor.right),
+                 scaled(d.scissor.bottom)};
+  }
   if (size.width <= 0 || size.height <= 0)
     size = {1280, 720};
   bool half = d.has_device_state && !(d.registers[0x302] & 1u);
@@ -238,7 +272,7 @@ void FinalizeDrawConstants(DrawPacket &d) {
   }
   putf(75, alpha);
   put(112, spec);
-  putf(113, 1);
+  putf(113, 1.0f / float(target_scale));
   putf(114, 1);
   putf(115, 0);
   for (uint32_t i = 0; i < 4; ++i)
@@ -477,6 +511,8 @@ bool DecodeCapturedPacket(const WorkBatch &batch, const WorkCmd &cmd,
         const auto& layout=native::profile::kDevice;
         for(uint32_t i=0;i<4;++i) c.colors[i]=Surface(memory,U32(memory,Address(cmd.device,layout.render_targets+i*4)),false);
         c.depth_surface=Surface(memory,U32(memory,Address(cmd.device,layout.depth_stencil)),true);
+        if(const uint32_t scale=c.colors[0].scale;scale>1)
+          for(auto& rect:c.rects) rect={rect.left*int32_t(scale),rect.top*int32_t(scale),rect.right*int32_t(scale),rect.bottom*int32_t(scale)};
       }
       out = std::move(c);
       return true;
@@ -509,6 +545,13 @@ bool DecodeCapturedPacket(const WorkBatch &batch, const WorkCmd &cmd,
       }
       if(r.destination)
         for(uint32_t i=0;i<6;++i) r.destination_fetch[i]=U32(memory,Address(r.destination,0x1c+i*4));
+      if(const uint32_t scale=r.source_surface.scale;scale>1 && !r.source_surface.depth) {
+        // The scaled shadow map: the copied area and the destination texture are scaled with it.
+        const int32_t s=int32_t(scale);
+        if(r.has_source_rect) r.source={r.source.left*s,r.source.top*s,r.source.right*s,r.source.bottom*s};
+        if(r.has_destination_point) r.destination_point={r.destination_point[0]*s,r.destination_point[1]*s};
+        r.destination_scale=scale;
+      }
       if(aspect::Wide() && r.destination && !r.level && r.source_surface.geometry.height==aspect::kGuestHeight1610) {
         const auto& f=r.destination_fetch;
         const bool texture_2d=(f[0]&3)==2 && ((f[5]>>9)&3)==1 && !(f[1]&(1<<10));

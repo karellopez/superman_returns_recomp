@@ -27,6 +27,7 @@
 #include "native_graphics_system.h"
 #include "native_renderer.h"
 #include "../render_scale_policy.h"
+#include "../graphics/guest/render_packet.h"
 #include "sdk_compat.h"
 
 REXCVAR_DECLARE(bool, sr_native_ab_mode);
@@ -299,6 +300,10 @@ std::unique_ptr<rex::system::IGraphicsSystem> CreateNativeGraphicsSystem(
   }
   if(api==graphics::NativeApi::kVulkan) {
     REXLOG_INFO("sr_renderer=native: Vulkan game renderer, no D3D12/Xenos fallback");
+    // Shadow quality: the sun shadow map target and its resolved cascades at this many times the game's size.
+    graphics::guest::SetShadowMapScale(uint32_t(std::clamp(options.shadow_quality,1,4)));
+    REXLOG_INFO("native Vulkan: shadow quality {} (shadow map {}x the game's size in each direction)",
+                graphics::guest::ShadowMapScale(),graphics::guest::ShadowMapScale());
     g_mode.store(int(Mode::kNative));return std::make_unique<NativeGraphicsSystem>(api);
   }
 #if !SR_NATIVE_RENDERER_BUILD

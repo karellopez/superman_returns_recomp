@@ -30,6 +30,9 @@ struct SurfaceDesc {
   // sr_aspect=16:10: a 1280x720 guest surface kept as 1280x800 (its EDRAM
   // footprint stays the guest's). Draws laid out for 720 rows are mapped onto it.
   bool grown = false;
+  // Shadow quality (sr_native_shadow_quality, Vulkan): the sun shadow map target is kept this many times larger on
+  // the host than its guest size; draws, clears and resolves on it are scaled to match. 1 = the guest's size.
+  uint32_t scale = 1;
 };
 struct DrawPacket {
   struct ReplayStorageTag {};
@@ -99,6 +102,8 @@ struct ResolvePacket {
   std::array<uint32_t,6> destination_fetch{};
   // sr_aspect=16:10: an 800-row source resolved into a 1280x720 texture keeps all 800 rows.
   bool grow_destination=false;
+  // A resolve of the scaled shadow map target (SurfaceDesc::scale): the destination texture is this many times larger.
+  uint32_t destination_scale=1;
   CapturedMemory memory;
 };
 struct SwapPacket {
@@ -232,4 +237,12 @@ bool ReplayCapturedRenderPacket(const WorkBatch&,const WorkCmd&,native::Pm4Mirro
 // Original scale1/MSAA1 shader ABI state. Descriptor indices are populated by
 // the backend after binding resources; these semantic constants are common.
 void FinalizeDrawConstants(DrawPacket &);
+// Shadow quality on the host (sr_native_shadow_quality): 1 = the game's own shadow map size, 2-4 = that many times
+// the resolution in each direction. Set once at start by the Vulkan renderer; the D3D12 path leaves it at 1.
+void SetShadowMapScale(uint32_t scale);
+uint32_t ShadowMapScale();
+// The game's sun shadow map target: a square colour surface of the k_16_16 format (guest format 4) that the
+// cascades are drawn into, 512 to 1024 texels wide (640x640 in Superman Returns). The D3D12 renderer treats the
+// same shape as the shadow map (native_renderer.cpp, GetSurface).
+bool IsShadowMapSurface(const SurfaceGeometry &, bool depth);
 } // namespace superman_returns::graphics::guest

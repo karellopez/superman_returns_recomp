@@ -15,7 +15,7 @@ bool ValidateNativeApi(NativeApi api,bool compiled,const NativeVulkanOptions& op
   else if(options.ab_mode) error="Native Vulkan cannot use the Xenos A/B presenter";
   else if(options.render_scale!=1) error="Native Vulkan currently requires sr_native_render_scale=1";
   else if(options.msaa_samples!=1) error="Native Vulkan currently requires sr_native_msaa_samples=1";
-  else if(options.shadow_quality!=1) error="Native Vulkan currently requires sr_native_shadow_quality=1";
+  else if(options.shadow_quality<1 || options.shadow_quality>4) error="Native Vulkan needs sr_native_shadow_quality 1 to 4";
   else if(options.bloom_quality!=1) error="Native Vulkan currently requires sr_native_bloom_quality=1";
   else if(options.foliage_antialiasing) error="Native Vulkan does not yet support sr_native_foliage_antialiasing";
   return error.empty();
