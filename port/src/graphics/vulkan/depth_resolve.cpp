@@ -106,7 +106,7 @@ bool DepthResolver::Record(VkCommandBuffer command,const ResolvePlan& plan,guest
   uint64_t pixels=uint64_t(plan.extent.width)*plan.extent.height;
   if(!pixels || pixels>UINT32_MAX/8 || (plan.extent.width+7)/8>c_.properties.limits.maxComputeWorkGroupCount[0] || (plan.extent.height+7)/8>c_.properties.limits.maxComputeWorkGroupCount[1]) return Fail(e,"Depth resolve dispatch exceeds device limits");
   auto job=std::make_shared<DepthJob>();job->context=&c_;job->source=targets.Get(plan.source,e);if(!job->source) return false;
-  if(job->source->format!=VK_FORMAT_D24_UNORM_S8_UINT || !job->source->description.depth) return Fail(e,"Depth source must be D24S8");
+  if((job->source->format!=VK_FORMAT_D24_UNORM_S8_UINT && job->source->format!=VK_FORMAT_D32_SFLOAT_S8_UINT) || !job->source->description.depth) return Fail(e,"Depth source must be D24S8 or D32S8");
   job->depth=resources.ResolveTexture(plan.destination,VK_FORMAT_R32_SFLOAT,plan.destination_size,plan.destination_mips,plan.destination_layers,plan.dimension==3,state,e);if(!job->depth) return false;
   if(raw_id) {job->raw=resources.ResolveTexture(raw_id,VK_FORMAT_R8G8B8A8_UNORM,plan.destination_size,plan.destination_mips,plan.destination_layers,plan.dimension==3,state,e);if(!job->raw) return false;}
   job->scratch=resources.ResolveScratch(pixels*8,e);if(!job->scratch) return false;

@@ -49,6 +49,7 @@ public:
   std::vector<std::shared_ptr<TargetResource>> All() const {std::vector<std::shared_ptr<TargetResource>> out;for(auto& [id,t]:targets_) out.push_back(t);return out;}
 private:
   bool Initialize(const std::shared_ptr<TargetResource>&,Error&);
+  VkFormat depth_format_=VK_FORMAT_UNDEFINED;  // guest D24S8 on this device (GuestDepthFormat)
   Context& c_;ImageState& state_;VkCommandBuffer command_=VK_NULL_HANDLE;uint64_t serial_=0,completed_=0,write_serial_=0,next_id_=0;
   using Key=std::array<uint32_t,5>;
   std::map<Key,TargetId> keys_;std::map<TargetId,std::shared_ptr<TargetResource>> targets_;

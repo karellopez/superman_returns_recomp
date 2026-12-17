@@ -76,13 +76,27 @@ bool TargetStore::BeginSubmission(VkCommandBuffer command,uint64_t serial,Error&
   if(!command || !serial || serial<serial_ || serial<=completed_) return Fail(e,"Target submission","Invalid command buffer or serial");
   command_=command;serial_=serial;e={};return true;
 }
+// Guest depth is D24S8. AMD Vulkan drivers (RADV on the Steam Deck, AMDVLK)
+// do not offer VK_FORMAT_D24_UNORM_S8_UINT as an attachment at all, so the
+// first depth target failed and the whole packet sink stopped ("Required
+// attachment/sample format features unavailable"). There D32_SFLOAT_S8_UINT
+// holds the same depth range and stencil; the depth resolve reads either.
+VkFormat GuestDepthFormat(Context& c) {
+  constexpr VkFormatFeatureFlags needed=VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT|VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT;
+  for(VkFormat candidate:{VK_FORMAT_D24_UNORM_S8_UINT,VK_FORMAT_D32_SFLOAT_S8_UINT}) {
+    VkFormatProperties properties{};c.f.vkGetPhysicalDeviceFormatProperties(c.physical,candidate,&properties);
+    if((properties.optimalTilingFeatures&needed)==needed) return candidate;
+  }
+  return VK_FORMAT_D24_UNORM_S8_UINT;
+}
 TargetId TargetStore::Acquire(const guest::SurfaceDesc& guest_desc,Error& e) {
   auto d=Canonical(guest_desc);auto& g=d.geometry;
   if(!d.id || !g.width || !g.height || g.width>8192 || g.height>8192) {Fail(e,"Render target","Invalid surface description");return 0;}
   Key key{g.edram_base,d.depth?0x8000u:g.format,g.width,g.height,1};
   if(auto found=keys_.find(key);found!=keys_.end()) {guest_targets_[d.id]=found->second;e={};return found->second;}
   auto target=std::make_shared<TargetResource>();target->context=&c_;target->state=&state_;target->description=d;
-  target->format=d.depth?VK_FORMAT_D24_UNORM_S8_UINT:ColorFormat(g.format);
+  if(d.depth && depth_format_==VK_FORMAT_UNDEFINED) depth_format_=GuestDepthFormat(c_);
+  target->format=d.depth?depth_format_:ColorFormat(g.format);
   target->aspects=d.depth?(VK_IMAGE_ASPECT_DEPTH_BIT|VK_IMAGE_ASPECT_STENCIL_BIT):VK_IMAGE_ASPECT_COLOR_BIT;
   if(target->format==VK_FORMAT_UNDEFINED) {e={"Render target format",VK_ERROR_FORMAT_NOT_SUPPORTED,"Unsupported guest color target format "+std::to_string(g.format)};return 0;}
   VkFormatProperties format{};c_.f.vkGetPhysicalDeviceFormatProperties(c_.physical,target->format,&format);
