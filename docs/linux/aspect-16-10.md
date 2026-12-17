@@ -81,8 +81,9 @@ Two details matter for a clean move:
   so one batch never holds two edges. Masks (stencil) drawn inside a widget move with it.
 - The radar draws its player arrow with a viewport of the engine's whole render size (800 rows) and a position
   scaled to it. In the screen-edge mode it is drawn into the radar's 720-row layout like the rest of the radar, so
-  the arrow sits in the middle of the radar as in 16:9. (In the 16:9 area mode the arrow is drawn as before this
-  change: below the middle of the radar.)
+  the arrow sits in the middle of the radar as in 16:9. In the 16:9 area mode the radar's draws keep their mark too
+  (centred, edge bits 0) so that the arrow is laid out the same way; before that it sat on the radar's lower edge in
+  that mode. 16:9 is not affected (no draw is tagged there).
 
 The game itself moves several widgets sideways at the start of play (the meters and the D-pad powers 160 pixels to
 the left, the counters, timers and boss meter 160 pixels to the right, the region name 74 to the left; seen in the
@@ -109,8 +110,9 @@ edge=... at x,y` lists each widget the first time it is drawn and again when the
   arrow is back in the middle of the radar, as in 16:9.
 - 16:9 is unchanged: in 16:9 no draw carries a HUD tag (a frame dump: 2163 draws, none tagged) and the HUD regions of
   16:9 pictures of the program before and after this change differ by 0.05-0.57 of 255 at the same second (people and
-  cars moving). The HUD setting at 16:9 AREA draws the same picture as before it existed (HUD and radar regions at
-  the same second: difference 0.00 while the scene stands still, 0.8-2.3 once Superman moves).
+  cars moving). The HUD setting at 16:9 AREA drew the same picture as before it existed (HUD and radar regions at
+  the same second: difference 0.00 while the scene stands still, 0.8-2.3 once Superman moves); since then only the
+  radar's player arrow differs there (centred instead of on the radar's lower edge).
 - Cost: no FPS difference that stands out from run-to-run noise at the 30 limit. The GPU needs about 0.65 ms more per
   picture at the 30 limit (about +5 %); the GPU is not what limits this game on the Deck.
 

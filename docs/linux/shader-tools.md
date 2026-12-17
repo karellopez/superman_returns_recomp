@@ -21,8 +21,11 @@ scripts/linux/build_shader_tools.sh
 - Fetches the pinned [zolaware/reblue-XenosRecomp](https://github.com/zolaware/reblue-XenosRecomp) source (commit
   `339af41`, MIT) and its dependencies fmt 12.1.0 (MIT) and xxHash v0.8.3 (BSD-2) with git into
   `.tools/xenosrecomp/` (ignored by Git), through `tools/shaders/fetch_xenosrecomp.py`. Needs network once.
-- Applies the project's patches from `tools/shaders/xenosrecomp/patches/` (34 patches; the Vulkan buffer layout check
-  of `tools/shaders/prepare_vulkan_emitter.py` must pass).
+- Applies the project's patches from `tools/shaders/xenosrecomp/patches/` (36 patches; the Vulkan buffer layout check
+  of `tools/shaders/prepare_vulkan_emitter.py` must pass). When the patch set changes (for example after an update
+  that adds a patch), the script fetches and patches the source again; then rebuild the play folder's shader tools
+  and its shader library (`make_play_folder.sh`, `build_shader_library.sh`): results made by an older emitter or
+  header are not reused (the cache key includes both).
 - Builds `.tools/xenosrecomp/build-linux/XenosRecompCorpus` with cmake, ninja and clang++ (about 12 s on the Deck).
   The header the translated shaders include is `.tools/xenosrecomp/src/XenosRecomp/shader_common.h`.
 

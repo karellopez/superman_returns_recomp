@@ -8,7 +8,8 @@ a 90 Hz screen; only runs made the same way are compared.
 - The game's own benchmark (`--sr_benchmark=true`): the title-screen city flyover, 5 s warm-up and 60 s measured,
   no input; it reports average FPS, 1 % low and frame-time percentiles ([game-options.md](game-options.md#benchmark)).
 - Headless gamescope at 1280x800, 90 Hz, so nothing is on the screen; sound silent (test mode).
-- Render scale 1, shadow quality 1, MSAA 1; CPU and GPU clocks on automatic (never changed).
+- Render scale 1, MSAA 1, shadow quality 1 (the game's own shadow maps) unless a section says otherwise; CPU and GPU
+  clocks on automatic (never changed).
 - The flyover is not exactly the same every run (Superman's flight differs), so runs of the same setting differ by
   a few FPS, more without a frame limit. Every run is listed; none was removed.
 
@@ -67,6 +68,21 @@ run had.
 
 A higher limit makes the title flyover faster (58-60 FPS at a limit of 60 in a test run) but not gameplay: in the
 tutorial street the game stays at about 28-30 FPS whatever the limit.
+
+## Shadow quality
+
+The in-game SHADOW QUALITY ([shadows.md](shadows.md)), December 2026, the final program, 16:10 with the Deck
+defaults (limit 30, VSync, FXAA, 16x), two interleaved runs per level. Street = the tutorial street, the game's FPS
+between 36 and 58 s; flyover = the game's own benchmark. GPU = busy time per frame (median) at the automatic clock:
+
+| Level | Street FPS | Flyover FPS | Flyover 1 % low | GPU ms street / flyover |
+| --- | --- | --- | --- | --- |
+| LOW (640x640) | 28.6 / 29.4 | 29.9 / 29.9 | 18.8 / 18.3 | 23.7-26.0 / 14.7-15.1 |
+| MEDIUM (1280x1280, default) | 29.0 / 28.8 | 29.9 / 29.9 | 17.0 / 19.1 | 29.7-29.9 / 20.1-21.7 |
+| HIGH (2560x2560) | 23.8 / 23.6 | 28.1 / 28.1 | 15.7 / 16.4 | 40.4-40.9 / 33.8-34.0 |
+
+MEDIUM costs about 5 ms of GPU time per frame and keeps the limit of 30 like LOW; HIGH makes the GPU the limit
+(about 24 FPS in the street). These runs had the frame timeline on, which costs a little in every run alike.
 
 ## Without a frame limit
 

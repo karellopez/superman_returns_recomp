@@ -71,7 +71,7 @@ What the script passes to the game:
 
 ```
 --sr_renderer=native --sr_preset=custom --sr_native_api=vulkan --sr_skip_intro=true --sr_render_scale=100
---sr_native_render_scale=1 --sr_native_shadow_quality=1 --sr_native_msaa_samples=1
+--sr_native_render_scale=1 --sr_native_msaa_samples=1
 --sr_rt_shadows=false --sr_character_shadows=false --sr_rt_reflections=false --sr_dlss=off --sr_lsfg=false
 --mnk_mode=false --mnk_mouse=false
 --game_data_root=<SR_GAME_DATA> --user_data_root=<SR_USER_DATA> --log_file=<play folder>/logs/game-<date>.log
@@ -80,7 +80,8 @@ and only when set: --sr_aspect=<SR_ASPECT> --sr_native_fps_limit=<SR_FPS_LIMIT>
 ```
 
 Before the in-game settings existed the script also passed the window size, `--fullscreen`, `--vsync`, the frame
-limit, FXAA, anisotropic filtering and `--sr_aspect`; those now come from `settings.ini`.
+limit, FXAA, anisotropic filtering, `--sr_aspect` and `--sr_native_shadow_quality=1`; those now come from
+`settings.ini`.
 
 Other things the script does:
 

@@ -19,6 +19,7 @@ Useful lines in `game-*.log`:
 | `settings: <key>=<value> (applied at once)` / `(applies after a restart)` | a change made in the GRAPHICS OPTIONS screen, and where it was saved |
 | `native APT menu: installed original Pause/Toggle assets, ...` | the GRAPHICS OPTIONS entry was added to the pause menu |
 | `native Vulkan: FXAA on, anisotropic filtering 16 (device anisotropy enabled)` | the picture options were taken |
+| `native Vulkan: shadow quality 2 (shadow map 2x the game's size in each direction)` and `stacked resolve: created volume 1280x1280x4 ...` | the shadow quality in use and the size of the shadow cascades ([shadows.md](shadows.md)) |
 | `native graphics: Canary pacing target=30 vsync=true ...` | the frame limit and VSync in use (`live pacing ...` after a change in the menu) |
 | `paced audio: endpoint '...'` and `paced audio: ... frames played ...` | the paced sound output is running ([audio.md](audio.md)) |
 | `null audio: silent output selected ...` | the silent test output is on (`SR_AUDIO_NULL=1`): no sound by design |
@@ -34,8 +35,9 @@ Useful lines in `game-*.log`:
 - The runtime refuses a command line that names an option twice and then ignores all options (it would try
   Direct3D 12 and stop). The start script removes its own copy when you pass the same option, but check your Steam
   launch options for duplicates.
-- `Native Vulkan currently requires sr_native_render_scale=1` (or `msaa_samples`, `shadow_quality`,
-  `bloom_quality`): the Vulkan renderer only accepts `1` for these today.
+- `Native Vulkan currently requires sr_native_render_scale=1` (or `msaa_samples`, `bloom_quality`): the Vulkan
+  renderer only accepts `1` for these today. `Native Vulkan needs sr_native_shadow_quality 1 to 4`: the shadow
+  quality must be 1 to 4 (the menu offers 1, 2 and 4).
 - In Steam, the entry must not have a compatibility tool (Proton) set: it is a Linux program.
 
 **The pause menu has no GRAPHICS OPTIONS entry.** The log says why: `native APT menu: unknown UI archive` = your
@@ -88,6 +90,16 @@ More speed in play is future work ([performance.md](performance.md)).
 change; it needs Linux 6.11 or newer for the fast path. `SR_QUERY_PROTECT_PROCMAP=0` switches the fix off (only for
 comparisons).
 
+**Shadows: steps along the edges, or slower after changing SHADOW QUALITY.**
+
+- LOW draws the game's own 640x640 shadow maps: the edges of large shadows show small steps there, as the game's
+  own size does. MEDIUM (the default) and HIGH draw larger maps with smooth reads.
+- HIGH costs much more GPU time: in the tutorial street the Deck drops to about 24 FPS with it. Use MEDIUM on the
+  Deck ([shadows.md](shadows.md#cost)).
+- The setting applies at the next start; the log line `native Vulkan: shadow quality N ...` shows the one in use.
+- After updating from a version before the shadow fix, rebuild the shader tools and the play folder's shader library
+  ([shader-tools.md](shader-tools.md)): the fix is in the shader translator.
+
 ## Diagnostic switches
 
 | Switch | What it does |
@@ -99,6 +111,7 @@ comparisons).
 | `SR_VULKAN_DUMP_FRAME=<n>` or `SR_VULKAN_DUMP_TRIGGER=<file>`, with `SR_VULKAN_DUMP_DIR=<folder>` | dump the draws and textures of one frame |
 | `SR_VULKAN_BUFFER_BLOCKS=0` | one GPU memory allocation per buffer (old behaviour; very slow on the Deck) |
 | `SR_VULKAN_STACKED_VOLUMES=0` | keep the stacked shadow texture as a 2D array (old behaviour; no sun shadows) |
+| `SR_VULKAN_SHADOW_SMOOTH=0` | at shadow quality 2 and 4: plain filtered reads of the shadow cascades instead of the smooth ones (for comparisons) |
 | `SR_VULKAN_SHADER_RESULT_REUSE=0` | always go through the shader script, even for a cached result |
 | `SR_BENCH_INPUT=<file>` | a test pad inside the game that reads button and stick commands from a file every 100 ms (for automated runs) |
 

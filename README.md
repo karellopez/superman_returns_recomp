@@ -16,8 +16,9 @@ This repository is a fork. Almost all of the work comes from the original projec
   [crazyriddler/rexglue-native-kit](https://github.com/crazyriddler/rexglue-native-kit); the shader translator is
   [zolaware/reblue-XenosRecomp](https://github.com/zolaware/reblue-XenosRecomp) with this project's patches.
 
-What this fork adds: the build, packaging and start scripts for Linux, fixes in the Vulkan back end and the Linux
-runtime glue, a 16:10 mode for the Deck screen, and a sound output that does not crackle in the tests. The Windows
+What this fork adds: the build, packaging and start scripts for Linux, fixes in the Vulkan back end, the shader
+translator and the Linux runtime glue, a 16:10 mode for the Deck screen, an in-game settings screen, smoother sun
+shadows with a shadow quality setting, and a sound output that does not crackle in the tests. The Windows
 parts of the original project are still in the code but this fork does not document or package them (see
 [Windows](#windows)).
 
@@ -59,7 +60,8 @@ has **not** been heard through a speaker yet.
 The in-game settings screen (pause menu -> GRAPHICS OPTIONS) was driven with the game's own test pad: every line
 changed, saved, and taken again at the next start. The HUD at the real screen edges in 16:10 was checked in the
 tutorial street, the Jor-El message, the take-off, flying over Midtown from a loaded save, the pause menu and the
-settings screen.
+settings screen. The sun shadows (the fixed blur and the three shadow quality levels) were checked over Midtown in
+daylight from a loaded save and in the tutorial street at night ([docs/linux/shadows.md](docs/linux/shadows.md)).
 
 Not checked yet: missions beyond the tutorial start, in-engine cutscenes, the kryptonite fight, saving, co-op, sleep
 and resume, a docked Deck on an external screen, and starting from Desktop Mode.
@@ -73,10 +75,11 @@ and resume, a docked Deck on an external screen, and starting from Desktop Mode.
 | Resolution and display mode (fullscreen or windowed) | in-game settings (after a restart); default 1280x800 fullscreen |
 | 16:10 picture on the whole 1280x800 Deck screen (menus, title and videos stay 16:9 in the middle), or the original 16:9 | in-game settings (after a restart); default 16:10. `play-superman-16x9.sh` always starts in 16:9 |
 | In 16:10: the gameplay HUD at the real top and bottom of the screen, or in the 16:9 area with the menus | in-game settings, HUD (at once); default screen edges |
-| Frame limit 30 / 45 / 60 / 90 / unlimited | in-game settings (at once); default 30 |
+| Frame limit 30 / 45 / 60 / 90 / 120 / unlimited | in-game settings (at once); default 30 |
 | VSync | in-game settings (at once); default on |
 | FXAA | in-game settings (at once); default on |
 | Texture filtering: trilinear or 2x-16x anisotropic | in-game settings (after a restart); default 16x |
+| Shadow quality: low (the game's 640x640 shadow maps), medium (1280x1280), high (2560x2560) | in-game settings (after a restart); default medium ([docs/linux/shadows.md](docs/linux/shadows.md)) |
 | FPS counter | in-game settings (at once); default off |
 | Paced sound output (steady 5.33 ms clock) | default on Linux; `SR_AUDIO_PACED=0` = the SDK's original SDL output |
 | Saves | `userdata/` next to the start script, or `SR_USER_DATA`; same layout as the Windows version |
@@ -87,8 +90,7 @@ Not available on Linux today:
 
 - **Render scale (supersampling), MSAA and AMD FSR 1**: shown as "coming soon" in the in-game settings. The program
   options exist (`--sr_native_render_scale`, `--sr_native_msaa_samples`), but the Vulkan renderer accepts only `1`
-  for both (and for `--sr_native_shadow_quality` and `--sr_native_bloom_quality`); any other value stops the game
-  with a message. Planned.
+  for both (and for `--sr_native_bloom_quality`); any other value stops the game with a message. Planned.
 - Ray-traced shadows and reflections, DLSS and the Windows frame generation: Direct3D 12 / Windows only.
 
 ## Play on the Steam Deck
@@ -149,6 +151,9 @@ The full steps are in [docs/linux/building.md](docs/linux/building.md). In short
 - 45 FPS does not hold yet (40.5-40.7 FPS in the benchmark scene), and in gameplay the game stays at about 28-30 FPS
   whatever the limit; 30 is the steady choice on the Deck's 90 Hz screen. Without a limit the speed varies and the
   first city load shows long frames.
+- Shadow quality HIGH is too heavy for the Deck in the street (about 24 FPS in the tutorial street); MEDIUM, the
+  default, keeps 30. The runtime's own Xbox GPU emulator (`--sr_renderer=xenos`, `-DSR_NATIVE=OFF`) draws the sun
+  shadows wrongly (almost everything in shadow), so it is not a reference for them.
 - Before the in-game settings the Linux build ignored `--vsync` (the option did not exist on Linux) and always
   presented without VSync. VSync is now a real setting, on by default.
 - A killed game leaves its 4.8 GB guest memory file in `/dev/shm`; the start script removes such files the next time.
@@ -186,6 +191,7 @@ Linux-specific fixes of this fork are described in the [docs/linux/](docs/linux/
 | [docs/linux/settings-menu.md](docs/linux/settings-menu.md) | the in-game settings screen (GRAPHICS OPTIONS), its file and what applies when |
 | [docs/linux/packaging.md](docs/linux/packaging.md) | the play folder, the start scripts and their overrides, Steam |
 | [docs/linux/aspect-16-10.md](docs/linux/aspect-16-10.md) | how the 16:10 mode works and its switches |
+| [docs/linux/shadows.md](docs/linux/shadows.md) | how the game draws its sun shadows, the blur fix and the shadow quality setting |
 | [docs/linux/audio.md](docs/linux/audio.md) | the paced sound output and the test switches |
 | [docs/linux/performance.md](docs/linux/performance.md) | what was measured on the Deck, and the plan toward 90 FPS |
 | [docs/linux/troubleshooting.md](docs/linux/troubleshooting.md) | logs, fallbacks, common problems |
