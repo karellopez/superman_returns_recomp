@@ -394,7 +394,7 @@ def write_recipe(source,result,path,source_path,output_path):
 
 def main():
  p=argparse.ArgumentParser(description=__doc__);p.add_argument('--source',type=Path,default=Path('game/DATA/ui.AST'));p.add_argument('--output',type=Path,required=True);p.add_argument('--recipe-header',type=Path)
- p.add_argument('--rows',type=int,default=11,help='settings rows of the graphics screen (default 11, the original; the Linux build answers 12)')
+ p.add_argument('--rows',type=int,default=11,help='settings rows of the graphics screen (default 11, the original; the Linux build answers 13)')
  a=p.parse_args()
  if a.source.resolve()==a.output.resolve():p.error('Output must differ from original')
  if not 1<=a.rows<=45:p.error('--rows must be 1..45')

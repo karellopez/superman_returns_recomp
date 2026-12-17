@@ -35,7 +35,7 @@ namespace superman_returns::graphics::linux_settings {
 namespace {
 
 enum Row {
-  kResolution, kDisplayMode, kAspect, kHud, kFpsLimit, kVsync, kFxaa, kTextureFilter, kFpsCounter,
+  kResolution, kDisplayMode, kAspect, kHud, kFpsLimit, kVsync, kFxaa, kTextureFilter, kShadowQuality, kFpsCounter,
   kRenderScale, kMsaa, kFsr
 };
 struct RowInfo {
@@ -54,16 +54,19 @@ constexpr std::array<RowInfo, kRowCount> kRows{{
     {"VSYNC", "vsync", "vsync", false, false},
     {"FXAA", "antialiasing", "sr_native_fxaa", false, false},
     {"TEXTURE FILTER", "texture_filter", "sr_native_anisotropic_filtering", true, false},
+    {"SHADOW QUALITY", "shadow_quality", "sr_native_shadow_quality", true, false},
     {"FPS COUNTER", "fps_counter", "", false, false},
     {"RENDER SCALE", "", "", false, true},
     {"MSAA", "", "", false, true},
     {"AMD FSR 1", "", "", false, true},
 }};
-constexpr std::array<int, 5> kFpsValues{30, 45, 60, 90, 0};
+constexpr std::array<int, 6> kFpsValues{30, 45, 60, 90, 120, 0};
 constexpr std::array<int, 5> kFilterValues{1, 2, 4, 8, 16};
+// Shadow map size per cascade: LOW = the game's own 640x640, MEDIUM = 2x (1280x1280), HIGH = 4x (2560x2560).
+constexpr std::array<int, 3> kShadowValues{1, 2, 4};
 // Defaults = the Steam Deck: 1280x800 fullscreen, 16:10, the HUD at the screen edges, 30 FPS, VSync on, FXAA on,
-// 16x anisotropic filtering.
-constexpr std::array<int, kRowCount> kDefaults{0, 0, 0, 0, 0, 1, 1, 4, 0, 0, 0, 0};
+// 16x anisotropic filtering, MEDIUM shadows.
+constexpr std::array<int, kRowCount> kDefaults{0, 0, 0, 0, 0, 1, 1, 4, 1, 0, 0, 0, 0};
 
 struct State {
   std::mutex mutex;
@@ -127,7 +130,8 @@ std::vector<std::string> Options(const State& s, int row) {
     case kDisplayMode: return {"FULLSCREEN", "WINDOWED"};
     case kAspect: return {"16:10", "16:9"};
     case kHud: return {"SCREEN EDGES", "16:9 AREA"};
-    case kFpsLimit: return {"30", "45", "60", "90", "UNLIMITED"};
+    case kFpsLimit: return {"30", "45", "60", "90", "120", "UNLIMITED"};
+    case kShadowQuality: return {"LOW", "MEDIUM", "HIGH"};
     case kTextureFilter: return {"TRILINEAR", "2X", "4X", "8X", "16X"};
     case kVsync: case kFxaa: case kFpsCounter: return {"OFF", "ON"};
     default: return {"COMING SOON"};
@@ -143,6 +147,7 @@ std::string IniValue(const State& s, int row, int value) {
     case kVsync: case kFpsCounter: return value ? "true" : "false";
     case kFxaa: return value ? "FXAA" : "Off";
     case kTextureFilter: return value ? "Anisotropic" + std::to_string(kFilterValues[size_t(value)]) + "x" : "Trilinear";
+    case kShadowQuality: return std::to_string(kShadowValues[size_t(value)]);
     default: return {};
   }
 }
@@ -189,6 +194,10 @@ bool ParseIniValue(State& s, int row, std::string_view raw, int& value) {
       for (size_t i = 1; i < kFilterValues.size(); ++i)
         if (v == "anisotropic" + std::to_string(kFilterValues[i]) + "x") {value = int(i); return true;}
       return false;
+    case kShadowQuality:
+      for (size_t i = 0; i < kShadowValues.size(); ++i)
+        if (v == std::to_string(kShadowValues[i])) {value = int(i); return true;}
+      return false;
     default: return false;
   }
 }
@@ -214,6 +223,11 @@ bool OptionIndex(State& s, int row, int& value) {
       for (size_t i = 0; i < kFilterValues.size(); ++i) if (af == kFilterValues[i]) {value = int(i); return true;}
       return false;
     }
+    case kShadowQuality: {
+      const int quality = rex::cvar::Query<int32_t>("sr_native_shadow_quality");
+      for (size_t i = 0; i < kShadowValues.size(); ++i) if (quality == kShadowValues[i]) {value = int(i); return true;}
+      return false;
+    }
     default: return false;
   }
 }
@@ -234,6 +248,9 @@ void SetOption(State& s, int row, int value) {
     case kFxaa: rex::cvar::SetFlagByName("sr_native_fxaa", value ? "true" : "false"); break;
     case kTextureFilter:
       rex::cvar::SetFlagByName("sr_native_anisotropic_filtering", std::to_string(kFilterValues[size_t(value)]));
+      break;
+    case kShadowQuality:
+      rex::cvar::SetFlagByName("sr_native_shadow_quality", std::to_string(kShadowValues[size_t(value)]));
       break;
     case kFpsCounter: s.fps_counter.store(value != 0); break;
     default: break;
@@ -397,6 +414,8 @@ bool Query(int row, int field, int& number, std::string& text, bool& is_text) {
     case 5:
       text = info.soon ? "Coming soon" : row == kHud ? "16:10 only: the HUD at the real top and bottom of the screen or "
                                                       "inside the 16:9 area like the menus; applies at once"
+             : row == kShadowQuality ? "Size of the sun's shadow maps: LOW = the game's own 640x640, MEDIUM = 1280x1280, "
+                                       "HIGH = 2560x2560 (finer shadow edges); applies after a restart"
              : info.restart ? "Applies after a restart" : "Applies at once";
       return true;
     default: is_text = false; return false;
