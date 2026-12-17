@@ -6,9 +6,10 @@
 # non-Steam game. Do not give it a compatibility tool (no Proton): it starts the Linux program directly.
 #
 # The graphics settings (resolution, display mode, 16:10 or 16:9, HUD placement, FPS limit, VSync, FXAA, texture
-# filtering, shadow quality, FPS counter) are chosen in the game: pause menu -> GRAPHICS OPTIONS. They are saved in
-# userdata/settings.ini and read at the next start; without that file the game starts with the Steam Deck settings
-# (1280x800 fullscreen, 16:10, 30 FPS, VSync on, FXAA on, 16x anisotropic filtering, medium shadows).
+# filtering, shadow quality, FPS counter, render scale and its upscaler) are chosen in the game: pause menu ->
+# GRAPHICS OPTIONS. They are saved in userdata/settings.ini and read at the next start; without that file the game
+# starts with the Steam Deck settings (1280x800 fullscreen, 16:10, 30 FPS, VSync on, FXAA on, 16x anisotropic
+# filtering, medium shadows, render scale 100 %).
 #
 # Environment variables (all optional):
 #   SR_GAME_DATA   the game folder that holds default.xex and DATA/ (read only), default game/ next to this script
@@ -79,11 +80,11 @@ if [ "$TEST" != 1 ]; then
 fi
 
 # The options the in-game settings own (window size, fullscreen, aspect, FPS limit, VSync, FXAA, texture
-# filtering, shadow quality) are not given here: a command-line option would win over the menu. Only the overrides
-# above add them.
+# filtering, shadow quality, render scale, upscaler, FSR 1 sharpness) are not given here: a command-line option
+# would win over the menu. Only the overrides above add them.
 args=(
   --sr_renderer=native --sr_preset=custom --sr_native_api=vulkan
-  --sr_skip_intro=true --sr_render_scale=100 --sr_native_render_scale=1
+  --sr_skip_intro=true --sr_render_scale=100
   --sr_native_msaa_samples=1
   --sr_rt_shadows=false --sr_character_shadows=false --sr_rt_reflections=false --sr_dlss=off --sr_lsfg=false
   --mnk_mode=false --mnk_mouse=false
