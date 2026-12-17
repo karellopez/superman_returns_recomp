@@ -1,0 +1,60 @@
+diff --git a/XenosRecomp/shader_common.h b/XenosRecomp/shader_common.h
+index 8886511..07e3d21 100644
+--- a/XenosRecomp/shader_common.h
++++ b/XenosRecomp/shader_common.h
+@@ -650,6 +650,35 @@ float4 tfetch3D(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float
+     return conanGamma(resourceDescriptorIndex, g_Texture3DDescriptorHeap[TEX_INDEX(resourceDescriptorIndex)].Sample(g_SamplerDescriptorHeap[samplerDescriptorIndex], texCoord));
+ }
+ 
++// A 3D fetch with texel offsets (the emitter passes them only when the
++// instruction has any). Xenos adds the offset in texels of the guest texture:
++// x/y in guest texels (TEX_SCALE: a texture rendered larger than its guest size
++// keeps the guest step), z in slices. The Vulkan shaders apply it; elsewhere it
++// is ignored unless SR_TFETCH3D_OFFSETS is defined, so the D3D12 build keeps its
++// behaviour.
++float4 tfetch3D(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float3 texCoord, float3 offset)
++{
++#if defined(SR_VULKAN_BUFFERS) || defined(SR_TFETCH3D_OFFSETS)
++#ifndef SR_VULKAN_BUFFERS
++    if (resourceDescriptorIndex & TEX_STACKED_BIT)
++    {
++        Texture2DArray<float4> stack = g_Texture2DArrayDescriptorHeap[TEX_INDEX(resourceDescriptorIndex)];
++        uint width, height, layers;
++        stack.GetDimensions(width, height, layers);
++        float2 guestSize = float2(width, height) / TEX_SCALE(resourceDescriptorIndex);
++        return tfetch3D(resourceDescriptorIndex, samplerDescriptorIndex,
++            float3(texCoord.xy + offset.xy / guestSize, texCoord.z + offset.z / float(layers)));
++    }
++#endif
++    uint width, height, depth;
++    g_Texture3DDescriptorHeap[TEX_INDEX(resourceDescriptorIndex)].GetDimensions(width, height, depth);
++    float3 guestSize = float3(float2(width, height) / TEX_SCALE(resourceDescriptorIndex), float(depth));
++    return tfetch3D(resourceDescriptorIndex, samplerDescriptorIndex, texCoord + offset / guestSize);
++#else
++    return tfetch3D(resourceDescriptorIndex, samplerDescriptorIndex, texCoord);
++#endif
++}
++
+ struct CubeMapData
+ {
+ 	#ifdef REBLUE_RECOMP
+diff --git a/XenosRecomp/shader_recompiler.cpp b/XenosRecomp/shader_recompiler.cpp
+index dd9c609..48e5887 100644
+--- a/XenosRecomp/shader_recompiler.cpp
++++ b/XenosRecomp/shader_recompiler.cpp
+@@ -497,6 +497,15 @@ void ShaderRecompiler::recompile(const TextureFetchInstruction& instr, bool bicu
+     case TextureDimension::Texture2D:
+         print(", float2({}, {})", instr.offsetX * 0.5f, instr.offsetY * 0.5f);
+         break;
++    case TextureDimension::Texture3D:
++        // Texel offsets of a 3D fetch (half-texel units, like the 2D ones).
++        // Superman Returns blurs its stacked shadow cascades with nine offset
++        // fetches of one coordinate; without the offsets all nine read the
++        // centre texel and the blur does nothing. Only fetches that carry an
++        // offset get the argument, so other shaders are emitted as before.
++        if (instr.opcode == FetchOpcode::TextureFetch && (instr.offsetX != 0 || instr.offsetY != 0 || instr.offsetZ != 0))
++            print(", float3({}, {}, {})", instr.offsetX * 0.5f, instr.offsetY * 0.5f, instr.offsetZ * 0.5f);
++        break;
+     case TextureDimension::TextureCube:
+         out += ", cubeMapData";
+         break;
