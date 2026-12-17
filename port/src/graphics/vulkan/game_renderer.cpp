@@ -24,7 +24,10 @@ uint32_t DumpTexel(VkFormat f) {
 std::string Hex(uint64_t v) {std::ostringstream s;s<<std::hex<<v;return s.str();}
 std::string Surface(const guest::SurfaceDesc& d) {
   if(!d.id) return "-";
-  std::ostringstream s;s<<"e"<<d.geometry.edram_base<<"/f"<<d.geometry.format<<"/"<<d.geometry.width<<"x"<<d.geometry.height<<(d.depth?"D":"");return s.str();
+  std::ostringstream s;s<<"e"<<d.geometry.edram_base<<"/f"<<d.geometry.format<<"/"<<d.geometry.width<<"x"<<d.geometry.height<<(d.depth?"D":"");
+  // The multisample mode the game set for the surface (RB_SURFACE_INFO bits 16-17: 1 = 2x, 2 = 4x).
+  if(d.geometry.guest_msaa) s<<"/msaa"<<(d.geometry.guest_msaa==2?4:d.geometry.guest_msaa==1?2:0)<<"x";
+  return s.str();
 }
 constexpr guest::ResourceId MissingVertex=UINT64_MAX-4;
 bool Fail(Error& e,const char* message) {e={"Game renderer",VK_ERROR_INITIALIZATION_FAILED,message};return false;}
