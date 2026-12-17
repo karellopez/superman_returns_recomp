@@ -2,6 +2,7 @@
 // Warworld -> Metropolis: both APIs fail a physical allocation, then issue a
 // 0x0DFE54F2-byte read into guest address zero. The existing runtime log omits
 // the allocation size, caller, free ranges and source file.
+#ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -116,3 +117,5 @@ REX_HOOK_RAW(sub_824685C8) {
   }
   __imp__sub_824685C8(ctx, base);
 }
+
+#endif  // _WIN32 (Windows-only diagnostics)

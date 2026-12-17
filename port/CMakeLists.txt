@@ -519,6 +519,8 @@ else()
     endif()
     target_compile_definitions(superman_returns PRIVATE SR_HAS_TRACE_GPU=0)
     target_compile_definitions(superman_returns PRIVATE SR_HAS_NATIVE=0)
+    # Symbols the always-built files need but only the native renderer files define.
+    target_sources(superman_returns PRIVATE src/native_off_stubs.cpp)
 endif()
 
 # Experimental Release build for profiling cross-file guest/native call costs.

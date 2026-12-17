@@ -1,5 +1,6 @@
 #include "audio_out/xaudio2_output.h"
 
+#ifdef _WIN32
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -296,3 +297,5 @@ void XAudio2AudioSystem::DestroyDriver(rex::audio::AudioDriver* driver) {
 }
 
 }  // namespace superman_returns::audio_out
+
+#endif  // _WIN32 (XAudio2 is Windows-only; other systems use the SDK's SDL audio)

@@ -8,6 +8,10 @@
 // tools/analysis/capture_frame.ps1 drives this.
 
 #include "renderdoc_capture.h"
+#ifndef _WIN32
+// RenderDoc capture trigger: Windows-only for now.
+void OnGuestFrameForCapture(uint64_t) {}
+#else
 
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
@@ -60,3 +64,5 @@ void OnGuestFrameForCapture(uint64_t frame) {
   end_frame = frame + kCapturedFrames;
   REXLOG_INFO("renderdoc: capture started at guest frame {}", frame);
 }
+
+#endif  // _WIN32 (RenderDoc trigger is Windows-only)

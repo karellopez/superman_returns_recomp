@@ -50,9 +50,12 @@ class SupermanReturnsApp : public rex::ReXApp {
   // sr_renderer=native (docs/native-port-plan.md) uses the native renderer
   // when the build and the game profile allow it, else xenos.
   void OnPreSetup(rex::RuntimeConfig& config) override {
-    // Native Windows audio output (XAudio2) unless sr_audio_output=sdl.
+    // Native Windows audio output (XAudio2) unless sr_audio_output=sdl; other
+    // systems use the SDK's SDL audio.
+#ifdef _WIN32
     if (superman_returns::audio_out::XAudio2Selected())
       config.audio_factory = REX_AUDIO_BACKEND(superman_returns::audio_out::XAudio2AudioSystem);
+#endif
 
     // Title benchmark: no key or pad may advance the title menu. Tool mode
     // creates only the NOP driver, whatever input_backend (SDL, XInput) says.
