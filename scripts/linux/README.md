@@ -64,6 +64,26 @@ the Windows launcher or a Proton prefix.
   logs and a copy of `userdata/` in the given folder.
 - The script removes leftover guest-memory files (`/dev/shm/xenia_memory_*`) of killed runs that no process uses.
 
+## Sound
+
+On Linux the game's audio frames (256 samples, 5.33 ms) are asked for on a steady clock and wait in a short queue
+for the SDL device (`src/audio_out/paced_output.h`). The SDK's own SDL output asks for them only when the device takes
+a block (1024 samples with SDL's default), so the game mixed four frames back to back; its XMA streams could not keep
+up with that burst and now and then a whole frame came out silent (5.33 ms holes, heard as crackling).
+`SR_AUDIO_PACED=0` selects the SDK's SDL output again. The log reports the device's block size and, every ~10 s,
+the frames played and any device underruns (`paced audio: ...`).
+
+Test only, with `SR_AUDIO_NULL=1`: `SR_AUDIO_SIM_BLOCK=<samples>` replaces the silent output by a simulated device
+that takes that many samples per block at the real rate, fed like the real output (`SR_AUDIO_PACED=0`: like the SDK's
+SDL output); it logs underruns and the queue every 10 s, and `SR_AUDIO_SIM_WAV=<file>` writes what it would have
+played (never played).
+
+## 16:10 switches
+
+`SR_ASPECT_SCREEN_COPY_FILL=0` (test only): full-screen passes drawn after the scene filter over a copy of the 16:10
+picture (the game's post effects: grading, glow, speed blur, tints) are centred in the 16:9 box like the 2D layer, as
+before; by default they cover the whole 1280x800 picture.
+
 ## Steam (Game Mode)
 
 Desktop Mode -> Steam -> Games -> "Add a Non-Steam Game" -> Browse -> `play-superman.sh` (file type: all files) ->
