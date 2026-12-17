@@ -481,7 +481,7 @@ class Overlay final : public rex::ui::ImGuiDialog {
         const int row = page * 5 + slot;
         if (row >= kRowCount || !kRows[size_t(row)].soon) continue;
         const float y = 265.0f + 33.0f * float(slot);
-        draw->AddRectFilled(at(316.0f, y - 14.0f), at(872.0f, y + 14.0f), IM_COL32(3, 19, 49, 150));
+        draw->AddRectFilled(at(250.0f, y - 14.0f), at(1030.0f, y + 14.0f), IM_COL32(3, 19, 49, 150));
       }
     }
   }
