@@ -40,7 +40,9 @@ SR_TEST(native_vulkan_rejects_options_it_cannot_apply) {
   options.fxaa=true;SR_CHECK(ValidateNativeApi(NativeApi::kVulkan,true,options,error));
   options={};options.ssao=true;SR_CHECK(!ValidateNativeApi(NativeApi::kVulkan,true,options,error));
   options={};options.lsfg=true;SR_CHECK(!ValidateNativeApi(NativeApi::kVulkan,true,options,error));
-  options={};options.render_scale=2;SR_CHECK(!ValidateNativeApi(NativeApi::kVulkan,true,options,error));
+  options={};options.render_scale=0.5f;SR_CHECK(ValidateNativeApi(NativeApi::kVulkan,true,options,error));
+  options={};options.render_scale=2;SR_CHECK(ValidateNativeApi(NativeApi::kVulkan,true,options,error));
+  options={};options.render_scale=3;SR_CHECK(!ValidateNativeApi(NativeApi::kVulkan,true,options,error));
   options={};options.msaa_samples=4;SR_CHECK(!ValidateNativeApi(NativeApi::kVulkan,true,options,error));
   options={};options.ab_mode=true;SR_CHECK(!ValidateNativeApi(NativeApi::kVulkan,true,options,error));
   options={};options.shadow_quality=2;SR_CHECK(ValidateNativeApi(NativeApi::kVulkan,true,options,error));

@@ -33,6 +33,10 @@ struct SurfaceDesc {
   // Shadow quality (sr_native_shadow_quality, Vulkan): the sun shadow map target is kept this many times larger on
   // the host than its guest size; draws, clears and resolves on it are scaled to match. 1 = the guest's size.
   uint32_t scale = 1;
+  // Render scale (Vulkan renderer, set when the packet is recorded): 0 = the size above is the guest's (or the
+  // shadow quality's); otherwise the size above is that many percent of the guest's and the host target is a
+  // separate one (render_targets.cpp keys it by this value).
+  uint32_t render_percent = 0;
 };
 struct DrawPacket {
   struct ReplayStorageTag {};

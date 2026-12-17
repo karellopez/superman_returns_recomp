@@ -27,6 +27,7 @@
 #include <rex/cvar.h>
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -174,6 +175,21 @@ struct Host {
       REXLOG_WARN("native Vulkan: FXAA unavailable: {}",e.message);e={};
     }
 #endif
+    // Render scale (sr_native_render_scale, 0.5-2), its upscaler (sr_native_upscaler) and the FSR 1 sharpness: the pass
+    // always exists, so the in-game settings can change them while the game runs.
+    {
+      const double scale=rex::cvar::Query<double>("sr_native_render_scale");
+      SetRenderScalePercent(uint32_t(std::lround(std::clamp(scale,0.5,2.0)*100.0)));
+      SetUpscaler(rex::cvar::Query<std::string>("sr_native_upscaler")=="bilinear"?Upscaler::kBilinear:Upscaler::kFsr1);
+      SetFsrSharpness(uint32_t(std::clamp(rex::cvar::Query<int32_t>("sr_native_fsr_sharpness"),0,100)));
+      if(config.global_resources) REXLOG_WARN("native Vulkan: render scale needs the portable descriptor ABI; drawing at 100 %");
+      else if(!game->Renderer().EnableUpscale(e)) {
+        if(RenderScalePercent()!=100) return false;
+        REXLOG_WARN("native Vulkan: render scale unavailable: {}",e.message);e={};
+      }
+      REXLOG_INFO("native Vulkan: render scale {} %, upscaler {}, FSR 1 sharpness {} %",RenderScalePercent(),
+                  CurrentUpscaler()==Upscaler::kBilinear?"bilinear":"AMD FSR 1",FsrSharpness());
+    }
     REXLOG_INFO("native Vulkan: FXAA {}, anisotropic filtering {} (device anisotropy {})",fxaa?"on":"off",anisotropy,
                 context.enabled_features.samplerAnisotropy?"enabled":"unavailable");
     REXLOG_INFO("native Vulkan: pipeline cache={} descriptions={} prewarm={}",cache_enabled,

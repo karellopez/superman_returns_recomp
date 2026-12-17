@@ -33,6 +33,10 @@ bool GameRenderer::EnableFxaa(Error& e) {
   auto pass=std::make_unique<FxaaPass>(c_);if(!pass->Initialize(e)) return false;
   fxaa_=std::move(pass);e={};return true;
 }
+bool GameRenderer::EnableUpscale(Error& e) {
+  auto pass=std::make_unique<UpscalePass>(c_);if(!pass->Initialize(e)) return false;
+  upscale_=std::move(pass);e={};return true;
+}
 bool GameRenderer::Initialize(const std::filesystem::path& path,Error& e,bool global_resources) {
   if(!global_resources)return descriptors_.Initialize(e) && pipelines_.Initialize(descriptors_.Layouts(),path,e);
   auto global=std::make_unique<GlobalDrawBindings>(c_);if(!global->Initialize(e))return false;
@@ -91,7 +95,7 @@ void GameRenderer::FinishSubmission() {
 }
 void GameRenderer::Retire(uint64_t serial) {
   for(auto it=transient_buffers_.begin();it!=transient_buffers_.end() && it->first<=serial;) {for(auto id:it->second) resources_.ForgetBuffer(id);it=transient_buffers_.erase(it);}
-  depth_resolver_.Retire(serial);if(global_)global_->Retire(serial);if(fxaa_)fxaa_->Retire(serial);descriptors_.Retire(serial);pipelines_.Retire(serial);targets_.Retire(serial);resources_.Retire(serial);if(serial>=serial_) command_=VK_NULL_HANDLE;
+  depth_resolver_.Retire(serial);if(global_)global_->Retire(serial);if(fxaa_)fxaa_->Retire(serial);if(upscale_)upscale_->Retire(serial);descriptors_.Retire(serial);pipelines_.Retire(serial);targets_.Retire(serial);resources_.Retire(serial);if(serial>=serial_) command_=VK_NULL_HANDLE;
 }
 bool GameRenderer::Upload(const guest::BufferUpdate& update,bool indices,uint64_t version,Error& e) {
   auto& p=update.plan;if(!p.key || !p.size || p.action>2 || p.begin>p.end || p.end>p.size) return Fail(e,"Invalid guest buffer update");
@@ -115,13 +119,23 @@ bool GameRenderer::Upload(const guest::BufferUpdate& update,bool indices,uint64_
 constexpr uint64_t kMoviePs=0x84AB4982B9F6D441ull;
 void GameRenderer::PlanFrame(const std::vector<guest::RenderPacket>& packets) {
   packet_index_=0;scene_filter_packet_=SIZE_MAX;bars_cleared_.clear();black_bars_=false;
-  if(!centred_guest_rows_) return;
+  // The render scale is taken once per frame, so a change from the settings screen starts with a whole frame.
+  frame_percent_=upscale_ && !global_?RenderScalePercent():100;
+  if(!centred_guest_rows_ && frame_percent_==100) return;
   bool movie=false;
   for(size_t i=0;i<packets.size();++i) if(auto* d=guest::GetDraw(packets[i]);d && d->pixel_shader) {
     if(d->pixel_shader->hash==benchmark::kSceneFilterPs) scene_filter_packet_=i;
     movie|=d->pixel_shader->hash==kMoviePs;
   }
-  black_bars_=movie || scene_filter_packet_==SIZE_MAX;
+  if(centred_guest_rows_) black_bars_=movie || scene_filter_packet_==SIZE_MAX;
+}
+uint32_t GameRenderer::SurfacePercent(const guest::SurfaceDesc& d,size_t packet) const {
+  if(frame_percent_==100 || !d.id || d.scale!=1) return 0;
+  const auto& g=d.geometry;
+  if(g.width!=1280 || (g.height!=720 && g.height!=800)) return 0;
+  // The composite (k_8_8_8_8, with or without gamma) after the scene filter, or in a frame without one: guest size.
+  if(!d.depth && (g.format==0 || g.format==1) && (scene_filter_packet_==SIZE_MAX || packet>scene_filter_packet_)) return 0;
+  return frame_percent_;
 }
 constexpr uint32_t kRadarTag=62;  // hud_edges.h: the movie bits of the radar's draws
 void GameRenderer::MapCentredUi(const guest::DrawPacket& draw,VkViewport& viewport,int32_t& top,int32_t& bottom) const {
@@ -227,22 +241,31 @@ bool GameRenderer::Record(const guest::RenderPacket& packet,VkCommandBuffer comm
     if(std::holds_alternative<guest::DrawPacketOwner>(packet)) return Fail(e,"Packet has empty draw payload");
     struct PacketLap {Lap& lap;RecordProfile::Phase phase;~PacketLap(){lap(phase);}} packet_lap{lap,std::holds_alternative<guest::ResolvePacket>(packet)?RecordProfile::kResolves:RecordProfile::kClears};
     ClosePass();
-    if(auto* clear=std::get_if<guest::ClearPacket>(&packet)) {if(!targets_.Clear(*clear,e)) return false;++stats_.clears;return true;}
+    // Render scale: a clear of the composite or the screen-shaped surfaces follows the draws on them.
+    auto clear_percent=[&](const guest::ClearPacket& c) {
+      for(uint32_t slot=0;slot<4;++slot) if((c.flags&(1u<<slot)) && c.colors[slot].id) return SurfacePercent(c.colors[slot],packet_index_-1);
+      return (c.flags&0x30) && c.depth_surface.id?SurfacePercent(c.depth_surface,packet_index_-1):0u;
+    };
+    if(auto* clear=std::get_if<guest::ClearPacket>(&packet)) {if(!targets_.Clear(*clear,e,clear_percent(*clear))) return false;++stats_.clears;return true;}
     if(auto* resolve=std::get_if<guest::ResolvePacket>(&packet)) {
-      auto plan=PlanResolve(*resolve,targets_,e);if(!e.message.empty()) return false;
-      if(resolve->destination) plan.destination=TextureResourceId(resolve->destination_fetch);
+      // Render scale: a copy of a scaled surface lands in a texture scaled with it, kept apart from the guest-size
+      // texture of the same address (the composite is copied at both sizes in a frame).
+      const uint32_t resolve_percent=SurfacePercent(resolve->source_surface,packet_index_-1);
+      auto scaled_id=[&](guest::ResourceId id) {return resolve_percent?(id^(0x5C00000000000000ull|uint64_t(resolve_percent)<<40))&~InlineBufferBase:id;};
+      auto plan=PlanResolve(*resolve,targets_,e,resolve_percent);if(!e.message.empty()) return false;
+      if(resolve->destination) plan.destination=scaled_id(TextureResourceId(resolve->destination_fetch));
       guest::ResourceId raw_id=0;
       if(!plan.empty && plan.operation==ResolveOperation::kDepthConversion) {
         if(!depth_ready_) {if(!depth_resolver_.Initialize(e)) return false;depth_ready_=true;}
-        auto depth_fetch=resolve->destination_fetch;depth_fetch[1]=(depth_fetch[1]&~63u)|23u;plan.destination=TextureResourceId(depth_fetch);
+        auto depth_fetch=resolve->destination_fetch;depth_fetch[1]=(depth_fetch[1]&~63u)|23u;plan.destination=scaled_id(TextureResourceId(depth_fetch));
         auto raw_fetch=resolve->destination_fetch;raw_fetch[1]=(raw_fetch[1]&~63u)|6u;
-        raw_id=TextureResourceId(raw_fetch);
+        raw_id=scaled_id(TextureResourceId(raw_fetch));
         if(!depth_resolver_.Record(command,plan,raw_id,targets_,resources_,state_,e)) return false;
       } else if(!RecordColorResolve(c_,command,plan,targets_,resources_,state_,e)) return false;
       if(!plan.empty) {
         auto& latest=resolved_latest_[plan.physical_base];latest.image=resources_.Texture(plan.destination,e);if(!latest.image) return false;
         // sr_aspect=16:10: a copy of a whole 800-row surface into a 1280x720 texture (render_packet.cpp).
-        latest.screen=resolve->grow_destination && latest.image->extent.height==uint32_t(centred_target_rows_);
+        latest.screen=resolve->grow_destination && latest.image->extent.height==uint32_t(ScaledCoordinate(int32_t(centred_target_rows_),resolve_percent));
         if(dumping_ && !DumpImageNow(command,"p"+std::to_string(dump_packet_-1)+"_resolve_"+Hex(plan.physical_base),latest.image->handle,latest.image->format,{latest.image->extent.width,latest.image->extent.height,1},VK_IMAGE_ASPECT_COLOR_BIT,false,e)) return false;
         latest.raw=raw_id?resources_.Texture(raw_id,e):nullptr;if(raw_id && !latest.raw) return false;
         if(resolve->has_copy_draw) latest.swap=resolve->copy_dest_swap;
@@ -252,7 +275,7 @@ bool GameRenderer::Record(const guest::RenderPacket& packet,VkCommandBuffer comm
         guest::ClearPacket clear{};clear.colors[0]=resolve->clear_color_surface;clear.depth_surface=resolve->clear_depth_surface;
         clear.flags=(plan.clear_color?1u:0u)|(plan.clear_depth?0x30u:0u);clear.color=resolve->clear_color;clear.depth=resolve->clear_depth;clear.stencil=resolve->clear_stencil;
         if(resolve->has_source_rect) clear.rects={resolve->source};
-        if(!targets_.Clear(clear,e)) return false;++stats_.clears;
+        if(!targets_.Clear(clear,e,clear_percent(clear))) return false;++stats_.clears;
       }
       e={};return true;
     }
@@ -266,7 +289,7 @@ bool GameRenderer::Record(const guest::RenderPacket& packet,VkCommandBuffer comm
         if(tiling_.width && tiling_.height) {
           for(auto* surface:{&clear.colors[0],&clear.depth_surface}) if(surface->id) {surface->geometry.width=std::max(surface->geometry.width,tiling_.width);surface->geometry.height=std::max(surface->geometry.height,tiling_.height);}
         }
-        if(clear.flags && !targets_.Clear(clear,e)) return false;
+        if(clear.flags && !targets_.Clear(clear,e,clear_percent(clear))) return false;
       }
       e={};return true;
     }
@@ -311,6 +334,14 @@ bool GameRenderer::Draw(const guest::DrawPacket& draw,VkCommandBuffer command,Er
   if(!vs.artifact || (draw.pixel_shader && !ps.artifact)) return Fail(e,"Ready shader has no owned artifact");
   lap(RecordProfile::kUploads);
   auto plan=PlanAttachments(draw,e,draw.tiling_active?tiling_:VkExtent2D{});if(!e.message.empty()) return false;
+  // Render scale: the pass of a draw into a screen-shaped surface (decided by its first target) at the scale.
+  const uint32_t percent=SurfacePercent(draw.colors[0].id?draw.colors[0]:draw.depth,packet_index_-1);
+  if(percent) {
+    plan.extent={UINT32_MAX,UINT32_MAX};
+    for(auto* d:{&plan.colors[0],&plan.colors[1],&plan.colors[2],&plan.colors[3],&plan.depth}) if(d->id) {
+      *d=ScaledSurface(*d,percent);plan.extent.width=std::min(plan.extent.width,d->geometry.width);plan.extent.height=std::min(plan.extent.height,d->geometry.height);
+    }
+  }
   auto pass=targets_.PreparePass(plan,e,open_pass_.get());if(!pass) return false;
   // While `pass` is still the open pass, every one of its targets holds the newest write serial, so no alias can
   // apply: whatever else writes a target (clears, resolves, depth aliases, another pass) closes the pass first.
@@ -339,8 +370,9 @@ bool GameRenderer::Draw(const guest::DrawPacket& draw,VkCommandBuffer command,Er
       const auto* found=resources_.FindTexture(id);if(!found) return nullptr;
       resources_.Hold(*found);return found->get();
     };
-    TextureResource* current=find_held();
+    TextureResource* current=find_held();bool resolved_image=false;
     if(auto resolved=resolved_latest_.find(ResolvedPhysicalBase(draw.texture_fetch[slot]));resolved!=resolved_latest_.end()) {
+      resolved_image=true;
       auto& latest=resolved->second;const auto& selected=((draw.texture_fetch[slot][1]&63)==6 && latest.raw)?latest.raw:latest.image;
       auto mapping=PlanResolvedSwizzle(draw.texture_fetch[slot],selected->format,selected==latest.raw?false:latest.swap);
       const TextureResource* owner=selected.get();while(owner->image_owner) owner=owner->image_owner.get();
@@ -350,6 +382,13 @@ bool GameRenderer::Draw(const guest::DrawPacket& draw,VkCommandBuffer command,Er
       if(!same) {
         if(!resources_.BindTextureView(id,selected,mapping,e)) return false;resolve_views_[id]={owner,mapping};current=find_held();
       }
+    }
+    // Render scale: a copy of a scaled surface is larger or smaller than its fetch; texel offsets and filter weights
+    // stay in guest texels (TEX_SCALE).
+    if(frame_percent_!=100 && resolved_image && current && current->view_type==VK_IMAGE_VIEW_TYPE_2D) {
+      const uint32_t guest_width=(draw.texture_fetch[slot][2]&8191)+1;
+      if(current->extent.width!=guest_width)
+        slot_scale[slot]=uint16_t(std::clamp<uint32_t>((current->extent.width*256+guest_width/2)/guest_width,1,4095));
     }
     if(current && current->view_type==VK_IMAGE_VIEW_TYPE_3D && IsStacked2DFetch(draw.texture_fetch[slot])) {
       volume_slots|=1u<<slot;
@@ -409,6 +448,8 @@ bool GameRenderer::Draw(const guest::DrawPacket& draw,VkCommandBuffer command,Er
     if(profiling_) {profile_.vs_constant_reuses+=reused.vs;profile_.ps_constant_reuses+=reused.ps;}
     DrawBindings bindings;if(!BuildBindings(draw,constants.data,bindings,e,(reused.vs?0u:1u)|(reused.ps?0u:2u),volume_slots,slot_scale.data())) return false;
     lap(RecordProfile::kBindings);
+    // Render scale: pixel positions in the shaders stay in guest pixels (g_PixelPosScale, render_packet.cpp).
+    if(percent) {const float pixel_scale=100.0f/float(percent);std::memcpy(constants.data+kSharedConstantsOffset+113*4,&pixel_scale,4);}
     if(!descriptors_.Prepare(bindings,draw.texture_fetch,resources_,serial_,constants,descriptors,e)) return false;
     if(reused.vs) descriptors.dynamic_offsets[0]=reused.vs_offset;
     if(reused.ps) descriptors.dynamic_offsets[1]=reused.ps_offset;
@@ -433,11 +474,19 @@ bool GameRenderer::Draw(const guest::DrawPacket& draw,VkCommandBuffer command,Er
   }
   const BufferResource* indices=nullptr;if(draw.indexed) {indices=held_buffer(index_id);if(!indices || uint64_t(draw.first+uint64_t(draw.count))*4>indices->size) {e={"Index draw",VK_ERROR_INITIALIZATION_FAILED,"Draw exceeds captured buffer: first="+std::to_string(draw.first)+", count="+std::to_string(draw.count)+", bytes="+std::to_string(indices?indices->size:0)+", plan="+std::to_string(draw.indices.plan.size)+", format="+std::to_string(draw.indices.plan.format)+", action="+std::to_string(draw.indices.plan.action)+", serial="+std::to_string(draw.command_serial)};return false;}}
   VkViewport viewport{draw.viewport.x,draw.viewport.y,draw.viewport.width,draw.viewport.height,draw.viewport.min_depth,draw.viewport.max_depth};
-  if(viewport.width<=0 || viewport.height<=0) viewport={0,0,float(pass->extent.width),float(pass->extent.height),0,1};
-  int32_t scissor_top=draw.scissor.top,scissor_bottom=draw.scissor.bottom;
+  const bool whole_pass=viewport.width<=0 || viewport.height<=0;
+  if(whole_pass) viewport={0,0,float(pass->extent.width),float(pass->extent.height),0,1};
+  int32_t scissor_left=draw.scissor.left,scissor_right=draw.scissor.right,scissor_top=draw.scissor.top,scissor_bottom=draw.scissor.bottom;
   if(centred_guest_rows_) MapCentredUi(draw,viewport,scissor_top,scissor_bottom);
-  auto x0=std::clamp(draw.scissor.left,0,int32_t(pass->extent.width)),y0=std::clamp(scissor_top,0,int32_t(pass->extent.height));
-  auto x1=std::clamp(draw.scissor.right,x0,int32_t(pass->extent.width)),y1=std::clamp(scissor_bottom,y0,int32_t(pass->extent.height));
+  if(percent) {
+    // Laid out in guest pixels (also the 16:10 placement above); the pass is at the render scale.
+    const float s=float(percent)/100.0f;
+    if(!whole_pass) {viewport.x*=s;viewport.y*=s;viewport.width*=s;viewport.height*=s;}
+    scissor_left=ScaledCoordinate(scissor_left,percent);scissor_right=ScaledCoordinate(scissor_right,percent);
+    scissor_top=ScaledCoordinate(scissor_top,percent);scissor_bottom=ScaledCoordinate(scissor_bottom,percent);
+  }
+  auto x0=std::clamp(scissor_left,0,int32_t(pass->extent.width)),y0=std::clamp(scissor_top,0,int32_t(pass->extent.height));
+  auto x1=std::clamp(scissor_right,x0,int32_t(pass->extent.width)),y1=std::clamp(scissor_bottom,y0,int32_t(pass->extent.height));
   if(x0==x1 || y0==y1) {e={};return true;}
   VkRect2D scissor{{x0,y0},{uint32_t(x1-x0),uint32_t(y1-y0)}};float blend[4];for(uint32_t i=0;i<4;++i) blend[i]=std::bit_cast<float>(draw.registers[0x105+i]);
   lap(RecordProfile::kPipeline);
@@ -485,7 +534,18 @@ bool GameRenderer::Draw(const guest::DrawPacket& draw,VkCommandBuffer command,Er
     // The pass used its own pipeline and descriptor sets: the next draw binds everything again.
     bound_pipeline_=VK_NULL_HANDLE;bound_global_set_=VK_NULL_HANDLE;shadow_.Invalidate();
   }
-  targets_.MarkWritten(*pass);++stats_.draws;++VulkanCacheAudit::draws;lap(RecordProfile::kCommands);e={};return true;
+  targets_.MarkWritten(*pass);
+  // Render scale: the scene filter's output (after FXAA) brought to the output size; the HUD is drawn over that.
+  if(upscale_ && percent && draw.pixel_shader && draw.pixel_shader->hash==benchmark::kSceneFilterPs && pass->color_count &&
+     !pass->targets.empty() && pass->targets[0] && pass->targets[0]->description.render_percent && !pass->targets[0]->description.depth) {
+    ClosePass();
+    PassPlan output;output.colors[0]=draw.colors[0];output.color_count=1;output.extent={draw.colors[0].geometry.width,draw.colors[0].geometry.height};
+    auto full=targets_.PreparePass(output,e);if(!full) return false;
+    if(!upscale_->Apply(command,*pass->targets[0],*full,resources_,state_,e)) return false;
+    targets_.MarkWritten(*full);
+    bound_pipeline_=VK_NULL_HANDLE;bound_global_set_=VK_NULL_HANDLE;shadow_.Invalidate();
+  }
+  ++stats_.draws;++VulkanCacheAudit::draws;lap(RecordProfile::kCommands);e={};return true;
 }
 }
 

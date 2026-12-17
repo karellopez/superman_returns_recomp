@@ -70,7 +70,26 @@ add_custom_command(OUTPUT "${helper_dir}/fxaa_ps.h"
   COMMAND "${CMAKE_COMMAND}" "-DINPUT=${helper_dir}/fxaa_ps.spv" "-DOUTPUT=${helper_dir}/fxaa_ps.h" "-DNAME=fxaa_ps" -P "${CMAKE_CURRENT_SOURCE_DIR}/shaders/embed_spirv.cmake"
   DEPENDS "${helper_dir}/fxaa_ps.spv" shaders/embed_spirv.cmake VERBATIM)
 target_sources(sr_vulkan_core PRIVATE "${helper_dir}/fxaa_ps.h")
-target_sources(sr_vulkan_core PRIVATE composition.cpp fxaa.cpp game_frame.cpp immediate.cpp)
+# Render scale (upscale.cpp): the bilinear / supersampling resample and AMD FidelityFX FSR 1 (EASU, RCAS; AMD's
+# headers in port/third_party/amd-fidelityfx-fsr1, MIT). The FSR 1 headers need the HLSL 2018 language rules.
+set(SR_FSR1_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../third_party/amd-fidelityfx-fsr1")
+foreach(upscale_stage IN ITEMS resample easu rcas)
+  if(upscale_stage STREQUAL "resample")
+    set(upscale_entry PSResample)
+  elseif(upscale_stage STREQUAL "easu")
+    set(upscale_entry PSEasu)
+  else()
+    set(upscale_entry PSRcas)
+  endif()
+  add_custom_command(OUTPUT "${helper_dir}/upscale_${upscale_stage}_ps.spv"
+    COMMAND "${SR_VULKAN_DXC}" -spirv -fspv-target-env=vulkan1.1 -HV 2018 -T ps_6_0 -E ${upscale_entry} -I "${SR_FSR1_DIR}" -Fo "${helper_dir}/upscale_${upscale_stage}_ps.spv" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/upscale.hlsl"
+    DEPENDS shaders/upscale.hlsl "${SR_FSR1_DIR}/ffx_a.h" "${SR_FSR1_DIR}/ffx_fsr1.h" VERBATIM)
+  add_custom_command(OUTPUT "${helper_dir}/upscale_${upscale_stage}_ps.h"
+    COMMAND "${CMAKE_COMMAND}" "-DINPUT=${helper_dir}/upscale_${upscale_stage}_ps.spv" "-DOUTPUT=${helper_dir}/upscale_${upscale_stage}_ps.h" "-DNAME=upscale_${upscale_stage}_ps" -P "${CMAKE_CURRENT_SOURCE_DIR}/shaders/embed_spirv.cmake"
+    DEPENDS "${helper_dir}/upscale_${upscale_stage}_ps.spv" shaders/embed_spirv.cmake VERBATIM)
+  target_sources(sr_vulkan_core PRIVATE "${helper_dir}/upscale_${upscale_stage}_ps.h")
+endforeach()
+target_sources(sr_vulkan_core PRIVATE composition.cpp fxaa.cpp game_frame.cpp immediate.cpp upscale.cpp)
 if(TARGET sr_lsfg_backend)
   target_sources(sr_vulkan_core PRIVATE frame_generation.cpp)
   target_link_libraries(sr_vulkan_core PUBLIC sr_lsfg_backend)

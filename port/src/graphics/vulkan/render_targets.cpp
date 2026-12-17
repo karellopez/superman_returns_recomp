@@ -2,6 +2,7 @@
 #include "../fixed16_color.h"
 #include <algorithm>
 #include <cstring>
+#include <optional>
 namespace superman_returns::graphics::vulkan {
 namespace {
 VkFormat ColorFormat(uint32_t f) {
@@ -92,7 +93,7 @@ VkFormat GuestDepthFormat(Context& c) {
 TargetId TargetStore::Acquire(const guest::SurfaceDesc& guest_desc,Error& e) {
   auto d=Canonical(guest_desc);auto& g=d.geometry;
   if(!d.id || !g.width || !g.height || g.width>8192 || g.height>8192) {Fail(e,"Render target","Invalid surface description");return 0;}
-  Key key{g.edram_base,d.depth?0x8000u:g.format,g.width,g.height,1};
+  Key key{g.edram_base,d.depth?0x8000u:g.format,g.width,g.height,1u|(d.render_percent<<8)};
   if(auto found=keys_.find(key);found!=keys_.end()) {guest_targets_[d.id]=found->second;e={};return found->second;}
   auto target=std::make_shared<TargetResource>();target->context=&c_;target->state=&state_;target->description=d;
   if(d.depth && depth_format_==VK_FORMAT_UNDEFINED) depth_format_=GuestDepthFormat(c_);
@@ -126,7 +127,13 @@ std::shared_ptr<const TargetResource> TargetStore::Find(const guest::SurfaceDesc
     auto target=targets_.at(assigned->second);auto& d=target->description;
     if(d.depth==canonical.depth && d.geometry.edram_base==canonical.geometry.edram_base && d.geometry.format==canonical.geometry.format) return target;
   }
-  auto& g=canonical.geometry;Key key{g.edram_base,canonical.depth?0x8000u:g.format,g.width,g.height,1};
+  auto& g=canonical.geometry;Key key{g.edram_base,canonical.depth?0x8000u:g.format,g.width,g.height,1u|(canonical.render_percent<<8)};
+  if(auto found=keys_.find(key);found!=keys_.end()) return targets_.at(found->second);
+  return {};
+}
+std::shared_ptr<const TargetResource> TargetStore::FindKey(const guest::SurfaceDesc& surface) const {
+  auto canonical=Canonical(surface);auto& g=canonical.geometry;
+  Key key{g.edram_base,canonical.depth?0x8000u:g.format,g.width,g.height,1u|(canonical.render_percent<<8)};
   if(auto found=keys_.find(key);found!=keys_.end()) return targets_.at(found->second);
   return {};
 }
@@ -187,22 +194,45 @@ std::shared_ptr<TargetPass> TargetStore::PreparePass(const PassPlan& plan,Error&
 void TargetStore::MarkWritten(const TargetPass& pass) {uint64_t serial=++write_serial_;for(auto& target:pass.targets) target->last_write=serial;}
 std::vector<std::pair<TargetId,AliasPlan>> TargetStore::Aliases(const TargetPass& pass) const {
   std::vector<AliasSurface> all;std::vector<uint64_t> bound;
-  for(auto& [id,target]:targets_) all.push_back({id,target->description.depth,target->description.geometry,target->last_write});
+  // Targets of the render scale carry their percentage as the alias scale: only targets of the same scale are
+  // reinterpreted into each other (the guest's own targets keep 1).
+  auto alias_scale=[](const guest::SurfaceDesc& d) {return d.render_percent?float(d.render_percent)/100.0f:1.0f;};
+  for(auto& [id,target]:targets_) all.push_back({id,target->description.depth,target->description.geometry,target->last_write,alias_scale(target->description)});
   for(auto& target:pass.targets) bound.push_back(target->id);
   std::vector<std::pair<TargetId,AliasPlan>> plans;
   for(auto& target:pass.targets) {
-    auto p=PlanEdramAlias({target->id,target->description.depth,target->description.geometry,target->last_write},all,bound);
+    auto p=PlanEdramAlias({target->id,target->description.depth,target->description.geometry,target->last_write,alias_scale(target->description)},all,bound);
     if(p.action!=AliasAction::kNone) plans.emplace_back(target->id,p);
   }
   return plans;
 }
-bool TargetStore::Clear(const guest::ClearPacket& clear,Error& e) {
+guest::SurfaceDesc ScaledSurface(const guest::SurfaceDesc& d,uint32_t percent) {
+  if(!percent || percent==100 || !d.id) return d;
+  auto out=d;
+  out.geometry.width=std::max(1u,uint32_t((uint64_t(d.geometry.width)*percent+50)/100));
+  out.geometry.height=std::max(1u,uint32_t((uint64_t(d.geometry.height)*percent+50)/100));
+  out.render_percent=percent;return out;
+}
+int32_t ScaledCoordinate(int32_t v,uint32_t percent) {
+  if(!percent || percent==100) return v;
+  return int32_t(std::clamp<int64_t>((int64_t(v)*percent+(v<0?-50:50))/100,INT32_MIN,INT32_MAX));
+}
+bool TargetStore::Clear(const guest::ClearPacket& guest_clear,Error& e,uint32_t percent) {
   if(!command_ || !serial_ || serial_<=completed_) return Fail(e,"Clear targets","Missing active recording submission");
+  // Render scale: the cleared surfaces and rectangles at the scaled size (the copy is only made then).
+  std::optional<guest::ClearPacket> scaled;
+  if(percent && percent!=100) {
+    scaled=guest_clear;
+    for(auto& color:scaled->colors) color=ScaledSurface(color,percent);
+    scaled->depth_surface=ScaledSurface(scaled->depth_surface,percent);
+    for(auto& r:scaled->rects) r={ScaledCoordinate(r.left,percent),ScaledCoordinate(r.top,percent),ScaledCoordinate(r.right,percent),ScaledCoordinate(r.bottom,percent)};
+  }
+  const guest::ClearPacket& clear=scaled?*scaled:guest_clear;
   std::vector<std::pair<guest::SurfaceDesc,uint32_t>> selected;
   for(uint32_t slot=0;slot<4;++slot) if((clear.flags&(1u<<slot)) && clear.colors[slot].id) {
     auto id=Acquire(clear.colors[slot],e);if(!id) return false;
     auto target=Get(id,e);
-    for(auto& [other_id,other]:targets_) if(!other->description.depth && other->description.geometry.edram_base==target->description.geometry.edram_base && other->description.geometry.width==target->description.geometry.width && other->description.geometry.height==target->description.geometry.height) selected.emplace_back(other->description,VK_IMAGE_ASPECT_COLOR_BIT);
+    for(auto& [other_id,other]:targets_) if(!other->description.depth && other->description.geometry.edram_base==target->description.geometry.edram_base && other->description.geometry.width==target->description.geometry.width && other->description.geometry.height==target->description.geometry.height && other->description.render_percent==target->description.render_percent) selected.emplace_back(other->description,VK_IMAGE_ASPECT_COLOR_BIT);
   }
   if((clear.flags&0x30) && clear.depth_surface.id) {
     auto depth=clear.depth_surface;

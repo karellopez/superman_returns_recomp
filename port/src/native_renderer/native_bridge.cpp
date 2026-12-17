@@ -31,6 +31,12 @@
 #include "sdk_compat.h"
 
 REXCVAR_DECLARE(bool, sr_native_ab_mode);
+// Render scale on the Vulkan renderer (sr_native_render_scale below 1): the upscaler and the FSR 1 sharpness.
+REXCVAR_DEFINE_STRING(sr_native_upscaler, "fsr1", "Superman Returns Native",
+                      "Vulkan: upscaler of a render scale below 1: fsr1 (AMD FidelityFX FSR 1) or bilinear");
+REXCVAR_DEFINE_INT32(sr_native_fsr_sharpness, 80, "Superman Returns Native",
+                     "Vulkan: AMD FSR 1 sharpening (RCAS) in percent, 0 = off, 100 = AMD's maximum")
+    .range(0, 100);
 
 REXCVAR_DEFINE_BOOL(sr_native_capture, false, "Superman Returns Native",
                     "Record what the confirmed D3D hooks see (calls, sample arguments, device "

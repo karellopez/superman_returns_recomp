@@ -5,6 +5,7 @@
 #include "constant_bank_cache.h"
 #include "global_draw_bindings.h"
 #include "fxaa.h"
+#include "upscale.h"
 #include "../guest/texture_capture.h"
 #include "../guest/texture_storage_identity.h"
 #include "../../title_benchmark_policy.h"
@@ -78,6 +79,9 @@ public:
   void EnableCentredUi(uint32_t guest_rows,uint32_t target_rows) {centred_guest_rows_=float(guest_rows);centred_target_rows_=float(target_rows);}
   // Called with the whole frame before its packets are recorded.
   void PlanFrame(const std::vector<guest::RenderPacket>& packets);
+  // Render scale (upscale.h): makes the pass that brings the scene filter's output to the output size. Without it
+  // (or with the global descriptor ABI) every frame is drawn at 100 %.
+  bool EnableUpscale(Error&);
   std::function<uint32_t()> costume_generation;
   std::function<bool(uint64_t)> hide_costume_cape;
   void BeginDump() {dumping_=true;dump_log_.clear();dump_images_.clear();dump_packet_=0;}
@@ -98,6 +102,13 @@ private:
   Context& c_;ShaderLookup shaders_;TextureDecoder decoder_;ImageState state_;ResourceStore resources_;TargetStore targets_;DescriptorStore descriptors_;GamePipelineStore pipelines_;
   std::unique_ptr<GlobalDrawBindings> global_;
   std::unique_ptr<FxaaPass> fxaa_;
+  std::unique_ptr<UpscalePass> upscale_;
+  // Render scale of the frame being recorded (latched in PlanFrame; 100 = off) and the percent of a surface at a
+  // packet of it (0 = its guest size): the engine's screen-shaped surfaces (1280 wide, 720 or 800 rows; colour and
+  // depth) are drawn at the render scale, the composite (the 8-bit surface the scene filter writes and the HUD is
+  // drawn on) only up to and including the frame's scene filter.
+  uint32_t frame_percent_=100;
+  uint32_t SurfacePercent(const guest::SurfaceDesc&,size_t packet) const;
   VkDescriptorSet bound_global_set_=VK_NULL_HANDLE;
   DepthResolver depth_resolver_;bool depth_ready_=false;
   AliasOptions alias_options_;

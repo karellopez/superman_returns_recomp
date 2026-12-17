@@ -22,7 +22,9 @@ inline bool IsStacked2DFetch(std::span<const uint32_t,6> fetch) {
   return (fetch[0]&3u)==2u && ((fetch[5]>>9)&3u)==1u && (fetch[1]&(1u<<10));
 }
 ResolvePlan PlanResolveRegion(const guest::ResolvePacket&,const guest::SurfaceDesc&,VkFormat source_format,VkSampleCountFlagBits,Error&);
-ResolvePlan PlanResolve(const guest::ResolvePacket&,const TargetStore&,Error&);
+// percent: the render scale the source surface is drawn at (0 or 100 = its guest size); the destination texture and
+// the copied area are scaled with it.
+ResolvePlan PlanResolve(const guest::ResolvePacket&,const TargetStore&,Error&,uint32_t percent=0);
 VkComponentMapping PlanResolvedSwizzle(std::span<const uint32_t,6>,VkFormat,bool swap_red_blue);
 uint32_t ResolvedPhysicalBase(std::span<const uint32_t,6>);
 bool RecordColorResolve(Context&,VkCommandBuffer,const ResolvePlan&,TargetStore&,ResourceStore&,ImageState&,Error&);

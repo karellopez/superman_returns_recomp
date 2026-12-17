@@ -11,6 +11,10 @@ struct PassPlan {
   uint32_t color_count=0;VkExtent2D extent{};VkSampleCountFlagBits samples=VK_SAMPLE_COUNT_1_BIT;
 };
 PassPlan PlanAttachments(const guest::DrawPacket&,Error&,VkExtent2D tiling={});
+// Render scale: a surface at `percent` percent of its size (marked with SurfaceDesc::render_percent; 0 or 100 =
+// unchanged), and a guest pixel coordinate at that scale (rounded to the nearest pixel, like the sizes).
+guest::SurfaceDesc ScaledSurface(const guest::SurfaceDesc&,uint32_t percent);
+int32_t ScaledCoordinate(int32_t,uint32_t percent);
 bool ValidatePassPlan(const PassPlan&,Error&);
 struct TargetResource {
   Context* context=nullptr;ImageState* state=nullptr;
@@ -37,10 +41,13 @@ public:
   TargetId Acquire(const guest::SurfaceDesc&,Error&);
   std::shared_ptr<TargetResource> Get(TargetId,Error&);
   std::shared_ptr<const TargetResource> Find(const guest::SurfaceDesc&) const;
+  // The target of exactly this description (base, format, size, render scale), without the guest surface's latest one.
+  std::shared_ptr<const TargetResource> FindKey(const guest::SurfaceDesc&) const;
   // When `open` is the pass this plan maps to, its attachments are already
   // initialized and in attachment layout: no transition is recorded.
   std::shared_ptr<TargetPass> PreparePass(const PassPlan&,Error&,const TargetPass* open=nullptr);
-  bool Clear(const guest::ClearPacket&,Error&);
+  // percent: the render scale of the cleared surfaces (0 or 100 = their guest size).
+  bool Clear(const guest::ClearPacket&,Error&,uint32_t percent=0);
   void MarkWritten(const TargetPass&);
   void MarkWritten(TargetId id) {targets_.at(id)->last_write=++write_serial_;}
   std::vector<std::pair<TargetId,AliasPlan>> Aliases(const TargetPass&) const;

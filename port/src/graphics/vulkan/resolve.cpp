@@ -63,10 +63,36 @@ ResolvePlan PlanResolveRegion(const guest::ResolvePacket& packet,const guest::Su
   out.extent={std::min(x1-x0,width-dx),std::min(y1-y0,height-dy),1};out.empty=!out.extent.width || !out.extent.height;
   e={};return out;
 }
-ResolvePlan PlanResolve(const guest::ResolvePacket& packet,const TargetStore& targets,Error& e) {
-  auto source=targets.Find(packet.source_surface);
+ResolvePlan PlanResolve(const guest::ResolvePacket& packet,const TargetStore& targets,Error& e,uint32_t percent) {
+  if(percent==100) percent=0;
+  const auto wanted=percent?ScaledSurface(packet.source_surface,percent):packet.source_surface;
+  auto source=targets.Find(wanted);
+  if(source && source->description.render_percent!=percent) source=targets.FindKey(wanted);
   if(!source) {e={"Guest resolve source",VK_ERROR_INITIALIZATION_FAILED,"Captured source has no rendered target"};return {};}
-  auto plan=PlanResolveRegion(packet,source->description,source->format,VK_SAMPLE_COUNT_1_BIT,e);plan.source=source->id;return plan;
+  if(source->description.render_percent!=percent) {e={"Guest resolve source",VK_ERROR_INITIALIZATION_FAILED,"Resolve source is not at the render scale"};return {};}
+  if(!percent) {auto plan=PlanResolveRegion(packet,source->description,source->format,VK_SAMPLE_COUNT_1_BIT,e);plan.source=source->id;return plan;}
+  // Render scale: plan the copy in guest pixels (the source at its guest size), then scale the copied area and the
+  // destination texture with the source. The game reads such a texture with coordinates from 0 to 1; texel offsets
+  // stay in guest texels (TEX_SCALE, game_renderer.cpp).
+  auto guest_source=source->description;guest_source.render_percent=0;
+  guest_source.geometry.width=packet.source_surface.geometry.width;guest_source.geometry.height=packet.source_surface.geometry.height;
+  auto plan=PlanResolveRegion(packet,guest_source,source->format,VK_SAMPLE_COUNT_1_BIT,e);plan.source=source->id;
+  if(!e.message.empty() || plan.empty || !plan.destination) return plan;
+  if(plan.dimension!=1 || plan.volume || plan.destination_layers!=1 || plan.destination_mip) {
+    e={"Guest resolve plan",VK_ERROR_INITIALIZATION_FAILED,"Render scale: resolve into a mip, layer or volume"};return {};
+  }
+  auto scaled=[&](int32_t v) {return ScaledCoordinate(v,percent);};
+  const auto& host=source->description.geometry;
+  const uint32_t sx0=uint32_t(std::min<int32_t>(scaled(plan.source_offset.x),int32_t(host.width))),sy0=uint32_t(std::min<int32_t>(scaled(plan.source_offset.y),int32_t(host.height)));
+  const uint32_t sx1=uint32_t(std::min<int32_t>(scaled(plan.source_offset.x+int32_t(plan.extent.width)),int32_t(host.width)));
+  const uint32_t sy1=uint32_t(std::min<int32_t>(scaled(plan.source_offset.y+int32_t(plan.extent.height)),int32_t(host.height)));
+  plan.destination_size={std::max(1u,uint32_t(scaled(int32_t(plan.destination_size.width)))),std::max(1u,uint32_t(scaled(int32_t(plan.destination_size.height)))),1};
+  const uint32_t dx=std::min(uint32_t(scaled(plan.destination_offset.x)),plan.destination_size.width),dy=std::min(uint32_t(scaled(plan.destination_offset.y)),plan.destination_size.height);
+  plan.source_offset={int32_t(sx0),int32_t(sy0),0};plan.destination_offset={int32_t(dx),int32_t(dy),0};
+  plan.extent={std::min(sx1-std::min(sx0,sx1),plan.destination_size.width-dx),std::min(sy1-std::min(sy0,sy1),plan.destination_size.height-dy),1};
+  plan.empty=!plan.extent.width || !plan.extent.height;
+  if(plan.destination_mips>1) plan.destination_mips=std::min<uint32_t>(plan.destination_mips,std::bit_width(std::max(plan.destination_size.width,plan.destination_size.height)));
+  return plan;
 }
 bool RecordColorResolve(Context& c,VkCommandBuffer command,const ResolvePlan& plan,TargetStore& targets,ResourceStore& resources,ImageState& state,Error& e) {
   if(plan.empty) {e={};return true;}
