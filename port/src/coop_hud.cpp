@@ -3,6 +3,7 @@
 #include "coop_hud_packet.h"
 #include "coop_second_camera.h"
 #include "coop_split_render.h"
+#include "hud_edges.h"
 #include "native_renderer/native_bridge.h"
 #include <atomic>
 #include <mutex>
@@ -173,6 +174,8 @@ REX_HOOK_RAW(sub_822F2668) {
   if(!retargeted)ctx.r3.u64=0;
 }
 REX_HOOK_RAW(sub_823149B8) {
+  // The radar is drawn by the game's code, not by its UI movies: it belongs to the bottom edge (hud_edges.h).
+  superman_returns::hud::RadarScope radar_scope;
   const auto view=CurrentSplitHud();
   if(!Enabled() || !view){__imp__sub_823149B8(ctx,base);return;}
   const auto object=ctx.r3.u32;

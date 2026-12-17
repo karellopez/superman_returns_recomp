@@ -74,6 +74,7 @@ struct WorkCmd {
   std::vector<std::pair<uint32_t, std::string>> texture_errors;
   uint64_t command_serial = 0;
   int pass = 0;
+  uint32_t ui_tag = 0; // HUD edge of a 2D draw in 16:10 (hud_edges.h), 0 = centred
   uint32_t u[8] = {};
   float f = 0.0f;
   uint64_t u64 = 0;

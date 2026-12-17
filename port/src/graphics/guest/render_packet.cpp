@@ -310,6 +310,7 @@ bool DecodeCapturedPacket(const WorkBatch &batch, const WorkCmd &cmd,
       d.texture_mask = cmd.texture_mask;
       d.texture_errors = cmd.texture_errors;
       d.command_serial = cmd.command_serial;
+      d.ui_tag = cmd.ui_tag;
       d.tiling_active = cmd.tiling_active;
       if (!DecodePrimitive(cmd.u[0], d.primitive, error))
         return false;

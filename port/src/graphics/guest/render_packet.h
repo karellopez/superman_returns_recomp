@@ -71,6 +71,7 @@ struct DrawPacket {
   std::vector<std::pair<uint32_t, std::string>> texture_errors;
   uint64_t command_serial = 0;
   bool has_device_state = false;
+  uint32_t ui_tag = 0; // HUD edge in 16:10 (hud_edges.h): bits 0-1 = 0 centred, 1 top, 2 bottom
 };
 struct ClearPacket {
   uint32_t flags;

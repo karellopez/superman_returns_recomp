@@ -36,6 +36,7 @@
 #include "../graphics/graphics_options_runtime.h"
 #include "../render_scale_policy.h"
 #include "../sr_settings.h"
+#include "../hud_edges.h"
 
 #include <dxgi1_4.h>
 
@@ -8670,6 +8671,7 @@ void Renderer::BeginCmd(Op op) {
   cur_.packet_check = (!worker_stop_ && bool(packet_sink_)) || (REXCVAR_GET(sr_native_packet_check) && graphics::guest::IsCaptureFrame(
       front_frame_, uint32_t(std::max(1,REXCVAR_GET(sr_native_packet_check_every)))));
   cur_.pass = g_guest_pass;
+  cur_.ui_tag = superman_returns::hud::CurrentTag();
   cur_.range_first = uint32_t(batch_->ranges.size());
   cur_.stream_first = uint32_t(batch_->streams.size());
 }

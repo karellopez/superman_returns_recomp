@@ -5,6 +5,7 @@
 #include "coop_guest_string.h"
 #include "coop_status.h"
 #include "coop_split_render.h"
+#include "hud_edges.h"
 #include "title_benchmark.h"
 #include <array>
 #include <algorithm>
@@ -260,12 +261,14 @@ void superman_returns::coop::EndAptHudProbe() {
 
 REX_HOOK_RAW(sub_8268C568) {
   const auto node=ctx.r4.u32;
+  superman_returns::hud::OnAptNodeBegin(ctx,base,node);
   if(Enabled())ObserveNode(base,ctx.r4.u32);
   __imp__sub_8268C568(ctx,base);
   if(PreviewEnabled())CaptureWorld(base,node);
 }
 REX_HOOK_RAW(sub_8268C670) {
   const auto node=ctx.r4.u32;
+  superman_returns::hud::OnAptNodeBegin(ctx,base,node);
   if(Enabled())ObserveNode(base,ctx.r4.u32);
   __imp__sub_8268C670(ctx,base);
   if(PreviewEnabled())CaptureWorld(base,node);
@@ -273,6 +276,7 @@ REX_HOOK_RAW(sub_8268C670) {
 REX_HOOK_RAW(sub_82685290) {
   const auto node=ctx.r4.u32;
   __imp__sub_82685290(ctx,base);
+  superman_returns::hud::OnAptNodeEnd(ctx,base,node);
   if(Enabled() && pass.view){pass.ancestry.Pop(node);++pass.pops;}
 }
 REX_HOOK_RAW(sub_826ACD18) {
@@ -322,6 +326,8 @@ void superman_returns::coop::InstallAptPreview(rex::Runtime& runtime) {
   if(PreviewEnabled())preview_scratch.store(runtime.memory()->SystemHeapAlloc(96),std::memory_order_release);
 }
 REX_HOOK_RAW(sub_826E08F8) {
+  superman_returns::hud::OnShapeBegin(ctx,base);
+  struct ShapeEnd {uint8_t* base;~ShapeEnd(){superman_returns::hud::OnShapeEnd(base);}} shape_end{base};
   const auto selected=pass.ancestry.Select();
   if(!PreviewEnabled() || !pass.view || pass.view->view!=1 || !selected ||
      selected->role==apt::Role::Mask || inside_preview) {__imp__sub_826E08F8(ctx,base);return;}

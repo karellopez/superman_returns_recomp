@@ -118,6 +118,7 @@ void GameRenderer::PlanFrame(const std::vector<guest::RenderPacket>& packets) {
   }
   black_bars_=movie || scene_filter_packet_==SIZE_MAX;
 }
+constexpr uint32_t kRadarTag=62;  // hud_edges.h: the movie bits of the radar's draws
 void GameRenderer::MapCentredUi(const guest::DrawPacket& draw,VkViewport& viewport,int32_t& top,int32_t& bottom) const {
   const auto& target=draw.colors[0].id?draw.colors[0]:draw.depth;
   const bool screen=draw.has_device_state && !(draw.registers[0x206]&1u);
@@ -134,6 +135,10 @@ void GameRenderer::MapCentredUi(const guest::DrawPacket& draw,VkViewport& viewpo
        viewport.height==centred_guest_rows_ && float(target.geometry.width)==viewport.width) fill();
     return;
   }
+  // The radar (a HUD widget, tagged, hud_edges.h) draws its player arrow with a viewport of the engine's whole
+  // render size (800 rows) and a position scaled to it; drawn into 720 rows it lands where it does in 16:9 (the
+  // middle of the radar), and is then placed like the rest of the radar.
+  if((draw.ui_tag>>2&0x3Fu)==kRadarTag && viewport.y==0 && viewport.height==centred_target_rows_) viewport.height=centred_guest_rows_;
   // A viewport below the guest rows is already laid out for the full target (the engine's 16:10 cameras).
   if(!screen && viewport.y+viewport.height>centred_guest_rows_+0.5f) return;
   if(scene_phase) {fill();return;}
@@ -141,7 +146,11 @@ void GameRenderer::MapCentredUi(const guest::DrawPacket& draw,VkViewport& viewpo
   // speed blur, tints) is a full-screen pass over that picture: it covers all rows, like the scene filter. So does
   // a 2D quad over the whole 16:9 screen drawn over the 3D scene (fades, flashes, the pause menu's darkening).
   if(full_screen_fill_ && (SamplesScreenCopy(draw) || (scene_filter_packet_!=SIZE_MAX && CoversGuestScreen(draw,float(target.geometry.width))))) {fill();return;}
-  const float offset=(centred_target_rows_-centred_guest_rows_)*0.5f;
+  // The 2D layer sits in the centre. A HUD widget that belongs to the top or bottom edge (tagged when the game drew
+  // it, hud_edges.h) moves whole to the real top (0 rows) or bottom (all extra rows) instead: same size, same shape.
+  const float extra=centred_target_rows_-centred_guest_rows_;
+  const uint32_t edge=draw.ui_tag&3u;
+  const float offset=edge==1u?0.0f:edge==2u?extra:extra*0.5f;
   viewport.y+=offset;
   top=std::max(top,0)+int32_t(offset);bottom=std::min(bottom+int32_t(offset),int32_t(offset+centred_guest_rows_));
 }
@@ -186,7 +195,7 @@ bool GameRenderer::Record(const guest::RenderPacket& packet,VkCommandBuffer comm
     if(auto* d=guest::GetDraw(packet)) {
       s<<"draw vs="<<Hex(d->vertex_shader?d->vertex_shader->hash:0)<<" ps="<<Hex(d->pixel_shader?d->pixel_shader->hash:0)<<" prim="<<int(d->primitive)<<" n="<<d->count<<(d->indexed?" idx":"")<<(d->inline_vertices?" inline":"")
        <<" c0="<<Surface(d->colors[0])<<" c1="<<Surface(d->colors[1])<<" ds="<<Surface(d->depth)<<" mask="<<Hex(d->registers[0x104])<<" depthctl="<<Hex(d->registers[0x200])<<" blend0="<<Hex(d->registers[0x201])
-       <<" vp="<<d->viewport.x<<","<<d->viewport.y<<","<<d->viewport.width<<"x"<<d->viewport.height<<" z="<<d->viewport.min_depth<<".."<<d->viewport.max_depth<<" sc="<<d->scissor.left<<","<<d->scissor.top<<","<<d->scissor.right<<","<<d->scissor.bottom<<" tex=";
+       <<(d->ui_tag?" ui="+Hex(d->ui_tag):std::string())<<" vp="<<d->viewport.x<<","<<d->viewport.y<<","<<d->viewport.width<<"x"<<d->viewport.height<<" z="<<d->viewport.min_depth<<".."<<d->viewport.max_depth<<" sc="<<d->scissor.left<<","<<d->scissor.top<<","<<d->scissor.right<<","<<d->scissor.bottom<<" tex=";
       for(uint32_t slot=0;slot<32;++slot) if((d->texture_fetch[slot][0]&3)==2) s<<slot<<":"<<Hex(d->texture_fetch[slot][1])<<(d->textures[slot]?"u":"")<<",";
       if(d->inline_vertices && d->inline_stride>=8) {
         uint32_t offset=UINT32_MAX;for(auto& a:d->attributes) if((a.usage==0 || a.usage==9) && a.index==0) {offset=a.offset;break;}
