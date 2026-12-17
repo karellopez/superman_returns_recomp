@@ -1,0 +1,37 @@
+diff --git a/XenosRecomp/shader_common.h b/XenosRecomp/shader_common.h
+index 07e3d21..b07b047 100644
+--- a/XenosRecomp/shader_common.h
++++ b/XenosRecomp/shader_common.h
+@@ -637,6 +637,32 @@ float4 tfetch2DBicubic(uint resourceDescriptorIndex, uint samplerDescriptorIndex
+ 
+ float4 tfetch3D(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float3 texCoord)
+ {
++#ifdef SR_VULKAN_BUFFERS
++    // Bit 28 on a 3D index (Vulkan only): smooth reconstruction, a cubic B-spline over the texture's own texels in
++    // x and y (four filtered reads), z as given. The renderer sets it for the filtered reads of the sun shadow
++    // cascades at shadow quality 2 and above: the game turns the depth it reads into shadow with a steep step, so
++    // bilinear reads leave the outline of every shadow in steps of one shadow-map texel.
++    if (resourceDescriptorIndex & 0x10000000u)
++    {
++        Texture3D<float4> volume = g_Texture3DDescriptorHeap[TEX_INDEX(resourceDescriptorIndex)];
++        SamplerState samplerState = g_SamplerDescriptorHeap[samplerDescriptorIndex];
++        uint width, height, depth;
++        volume.GetDimensions(width, height, depth);
++        float2 dimensions = float2(width, height);
++        float2 p = texCoord.xy * dimensions - 0.5;
++        float2 i = floor(p);
++        float2 f = p - i;
++        float2 a = (i + float2(h0(f.x), h0(f.y))) / dimensions;
++        float2 b = (i + float2(h1(f.x), h1(f.y))) / dimensions;
++        float g0x = g0(f.x), g1x = g1(f.x);
++        float4 r =
++            g0(f.y) * (g0x * volume.Sample(samplerState, float3(a.x, a.y, texCoord.z)) +
++                g1x * volume.Sample(samplerState, float3(b.x, a.y, texCoord.z))) +
++            g1(f.y) * (g0x * volume.Sample(samplerState, float3(a.x, b.y, texCoord.z)) +
++                g1x * volume.Sample(samplerState, float3(b.x, b.y, texCoord.z)));
++        return conanGamma(resourceDescriptorIndex, r);
++    }
++#endif
+ #ifndef SR_VULKAN_BUFFERS
+     if (resourceDescriptorIndex & TEX_STACKED_BIT)
+     {

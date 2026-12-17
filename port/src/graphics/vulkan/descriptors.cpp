@@ -60,7 +60,8 @@ bool BuildBindings(const guest::DrawPacket& draw,std::byte* block,DrawBindings& 
     if(dim==1 && (volume_slots>>slot&1u)) dim=2;
     uint32_t gamma=0;
     if(((fetch[0]>>2)&3)==3 && ((fetch[0]>>4)&3)==3 && ((fetch[0]>>6)&3)==3) gamma=0x80000000u;
-    const uint32_t scale=slot_scale?uint32_t(slot_scale[slot]&0xfffu)<<16:0u;
+    // slot_scale: bits 0-11 the host/guest size (TEX_SCALE), bit 15 the smooth reconstruction of a 3D read (bit 28).
+    const uint32_t scale=slot_scale?(uint32_t(slot_scale[slot]&0xfffu)<<16)|((slot_scale[slot]&0x8000u)?0x10000000u:0u):0u;
     requests[request_count++]={slot,TextureResourceId(fetch),TextureDimension(dim-1),gamma|scale};
   }
   if(!RemapTextureBindings(std::span<const TextureBindingRequest>(requests.data(),request_count),out,error)) return false;

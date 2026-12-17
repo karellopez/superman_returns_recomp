@@ -90,6 +90,7 @@ private:
   bool dumping_=false;uint64_t dump_packet_=0;std::vector<std::string> dump_log_;std::vector<DumpImage> dump_images_;
   bool Upload(const guest::BufferUpdate&,bool indices,uint64_t version,Error&);
   static bool StateFilterEnabled();
+  static bool ShadowSmoothing();
   static bool AliasCheckEnabled();
   static bool ConstantBankCacheEnabled();
   bool constant_bank_cache_enabled_=ConstantBankCacheEnabled();

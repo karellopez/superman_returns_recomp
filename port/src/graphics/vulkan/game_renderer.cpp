@@ -45,6 +45,11 @@ bool GameRenderer::StateFilterEnabled() {
   const char* value=std::getenv("SR_VULKAN_NO_STATE_FILTER");
   return !(value && value[0] && value[0]!='0');
 }
+// SR_VULKAN_SHADOW_SMOOTH=0 turns the smooth reads of the shadow cascades off (for comparisons).
+bool GameRenderer::ShadowSmoothing() {
+  static const bool on=[] {const char* v=std::getenv("SR_VULKAN_SHADOW_SMOOTH");return !v || !*v || *v!='0';}();
+  return on;
+}
 bool GameRenderer::AliasCheckEnabled() {
   const char* value=std::getenv("SR_VULKAN_CHECK_ALIASES");
   return value && value[0] && value[0]!='0';
@@ -351,6 +356,9 @@ bool GameRenderer::Draw(const guest::DrawPacket& draw,VkCommandBuffer command,Er
       const uint32_t guest_width=(draw.texture_fetch[slot][2]&8191)+1;
       if(current->extent.width>guest_width)
         slot_scale[slot]=uint16_t(std::min<uint32_t>(4095,(current->extent.width*256+guest_width/2)/guest_width));
+      // Shadow quality 2 and above: the filtered reads of the cascades (the shadow receivers; the game's blur pass
+      // reads them unfiltered) use the smooth reconstruction of the translated shaders (index bit 28).
+      if(ShadowSmoothing() && guest::ShadowMapScale()>=2 && ((draw.texture_fetch[slot][3]>>19)&3)==1) slot_scale[slot]|=0x8000u;
     }
     if(current && current->state==&state_) {
       if(!state_.Transition(command,current->handle,{VK_IMAGE_ASPECT_COLOR_BIT,0,current->mips,0,current->layers},ImageUsage::Sampled(),e)) return false;

@@ -35,8 +35,9 @@ bool RemapTextureBindings(std::span<const TextureBindingRequest>,DrawBindings&,E
 // copy_banks: bit 0 VS, bit 1 PS; omitted banks must be bound to a prior
 // immutable slice by the caller. Shared metadata is always rebuilt.
 // volume_slots: stacked 2D slots whose bound image is a 3D resolve volume; they use the 3D descriptors.
-// slot_scale (optional, 32 entries): host/guest size of a slot's texture in 8.8 fixed point (0 = 1:1), written into
-// bits 16-27 of the slot's texture index (TEX_SCALE in the translated shaders: texel offsets stay in guest texels).
+// slot_scale (optional, 32 entries): bits 0-11 the host/guest size of a slot's texture in 8.8 fixed point (0 = 1:1),
+// written into bits 16-27 of the slot's texture index (TEX_SCALE in the translated shaders: texel offsets stay in
+// guest texels); bit 15 asks for the smooth reconstruction of a 3D read (index bit 28, Vulkan shaders only).
 bool BuildBindings(const guest::DrawPacket&,std::byte* block,DrawBindings& bindings,Error&,uint32_t copy_banks=3,uint32_t volume_slots=0,
                    const uint16_t* slot_scale=nullptr);
 // sr_native_anisotropic_filtering for every sampler planned afterwards: -1 = the game's own setting, 1 = off,
