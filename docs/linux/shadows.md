@@ -29,8 +29,9 @@ Measured in a frame dump (Midtown, cascade 0): with the old shaders the blur pas
 the number of distinct depth values went down (584 -> 540); with the fix it changes 2,017 texels and makes new
 in-between values (567 -> 777).
 
-The Vulkan renderer also always drew the shadow map with one sample (the renderer has no MSAA yet), where the
-console uses four.
+The Vulkan renderer also draws the shadow map with one sample, where the console uses four (the shadow map is the
+only surface the game itself multisamples; the MSAA setting multisamples the 3D scene instead and leaves the shadow
+maps at one sample, see [antialiasing.md](antialiasing.md)).
 
 ## What changed
 

@@ -134,6 +134,37 @@ What this means on the Deck today:
   the bilinear runs' work.
 - Default: 100 %. 75 % with FSR 1 looks close to it (pictures in [render-scale.md](render-scale.md)) at less GPU work.
 
+## MSAA
+
+The MSAA line of the in-game settings ([antialiasing.md](antialiasing.md)). Final program, 16:10, MEDIUM shadows,
+interleaved runs (the second series in reverse order), frame timeline on, GPU clock on automatic (only read). Flyover
+= the game's benchmark with no FPS limit and VSync off; street = the tutorial street at the 30 limit (FPS 36-58 s).
+GPU = median busy ms per frame and the mean clock; work = busy x clock (million GPU cycles per frame). MSAA rows with
+FXAA off.
+
+| Setting | Flyover FPS (1 % low) | Flyover work | Street FPS | Street work |
+| --- | --- | --- | --- | --- |
+| FXAA (default) | 45.5 (10.1) / 49.3 (10.5) | 18.0 / 17.4 | 28.6 / 28.4 | 15.2 / 20.8 |
+| off | 49.5 (11.2) / 52.9 (11.4) | 18.0 / 15.1 | - | - |
+| MSAA 2x | 50.3 (10.3) / 47.0 (10.5) | 17.5 / 18.7 | 28.4 / 28.2 | 19.2 / 19.3 |
+| MSAA 4x | 47.4 (9.5) / 50.2 (10.6) | 20.2 / 16.0 | 27.8 / 27.9 | 19.5 / 20.6 |
+| 75 % FSR 1 + FXAA | 49.5 (11.5) / 50.4 (11.2) | 14.3 / 17.2 | - | - |
+| 75 % FSR 1 + MSAA 2x | 49.0 (11.1) / 49.5 (10.9) | 16.1 / 15.4 | - | - |
+| 75 % FSR 1 + MSAA 4x | 51.2 (10.9) / 51.3 (11.0) | 16.7 / 14.5 | 28.5 / 28.2 | 12.3 / 15.6 |
+| 150 % (FXAA off) | 44.6 (9.1) / 43.7 (9.3) | 30.5 / 29.2 | - | - |
+
+At 100 % the game is held by its CPU side: the flyover spread between two runs of one setting (up to 3.8 FPS) is
+larger than the differences between settings, and MSAA 4x costs about 0.6 FPS in the street. Where the GPU is the
+limit, pairs in the order without / with / with / without MSAA 4x:
+
+| Scene | Without MSAA | With MSAA 4x | GPU busy ms (MHz) without -> with |
+| --- | --- | --- | --- |
+| flyover, 150 %, FXAA off | 43.9 / 47.6 FPS | 41.8 / 45.1 FPS | 26.9 (1147), 21.4 (1200) -> 28.1 (1180), 22.4 (1242) |
+| street, HIGH shadows, FXAA on | 23.9 / 23.5 FPS | 23.1 / 23.0 FPS | 40.2 (1192), 40.4 (1078) -> 42.8 (1259), 42.9 (1264) |
+
+So MSAA 4x adds roughly 5-10 % of a frame's GPU work on the Deck (the shadow maps, post effects and HUD are not
+multisampled).
+
 ## Without a frame limit
 
 Measured before the QueryProtect fix (builds of the 16:10 work, FXAA off, anisotropic filtering at the game's own):
@@ -176,7 +207,7 @@ CPU cores; a steady 45 looks reachable after step 2. These are estimates.
 
 ## Other plans (not done)
 
-- MSAA (listed in the menu as "coming soon"; what it needs is in [render-scale.md](render-scale.md#limits)).
+- SMAA as a post antialiasing choice next to FXAA ([antialiasing.md](antialiasing.md#not-available)).
 - Game options found in the game code: field of view, draw distance, cheats.
 - A single-file AppImage with its own data folder.
 

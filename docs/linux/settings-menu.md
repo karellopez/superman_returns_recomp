@@ -38,10 +38,9 @@ game files, and the entry is then missing.
 | RENDER SCALE | 50 %, 67 %, 75 %, 85 %, 100 %, 125 %, 150 %, 200 % of the output size for the 3D picture (below 100 % faster and upscaled, above 100 % supersampling); the HUD stays sharp | at once |
 | UPSCALER | AMD FSR 1, bilinear: how a render scale below 100 % is brought to the screen | at once |
 | FSR 1 SHARPNESS | off, 20 % to 100 % (AMD FSR 1's sharpening after the upscale) | at once |
-| MSAA | "coming soon" | not available yet: the line cannot be changed |
+| MSAA * | off, 2x, 4x: multisample antialiasing of the 3D picture (smoother polygon edges; costs GPU time) | after a restart |
 
-Lines marked with `*` apply at the next start; the note under the list says so. Changes are saved at once. The
-"coming soon" line is greyed out.
+Lines marked with `*` apply at the next start; the note under the list says so. Changes are saved at once.
 
 Notes:
 
@@ -60,6 +59,11 @@ Notes:
   is really unlimited.
 - **VSync off** presents each picture at once (it can tear); **on** waits for the screen's refresh.
 - **Texture filter**: trilinear is the plain filtering without anisotropy; 16x is the sharpest at a slant.
+- **MSAA**: draws the 3D picture with 2 or 4 samples per pixel, so the outlines of buildings, Superman, cars and
+  traffic-light arms get smooth in-between colours. It does not smooth the inside of textures (FXAA does) or the
+  edges of shadows, and does not touch the HUD. It can be combined with FXAA and with a render scale. On the Deck it
+  costs little at the default settings (4x: about 0.6 FPS in the tutorial street) and about 5 % where the GPU is the
+  limit. How it works, pictures and the measured cost: [antialiasing.md](antialiasing.md).
 - **Shadow quality**: the size of the sun's shadow maps (the game draws three of them, near to far). Low is the
   game's own size, as on the console; medium and high draw them two and four times as wide and high, which makes
   the outline of every shadow follow its building, car or character more closely and calmer while the camera moves.
@@ -92,10 +96,12 @@ fps_counter=false
 render_scale=100
 upscaler=fsr1
 fsr_sharpness=80
+msaa=1
 ```
 
 `aspect`, `hud` (`edges` or `16:9area`), `shadow_quality` (`1`, `2` or `4`), `fps_counter`, `upscaler` (`fsr1` or
-`bilinear`), `fsr_sharpness` (`0`, `20`, `40`, `60`, `80` or `100`) and the values `45`, `90` and `Trilinear` are
+`bilinear`), `fsr_sharpness` (`0`, `20`, `40`, `60`, `80` or `100`), `msaa` (`1` = off, `2` or `4`; the Windows launcher uses the
+same key for its own MSAA, with `1`, `4` or `8`) and the values `45`, `90` and `Trilinear` are
 new to that format (`render_scale` is in percent: `50`, `67`, `75`, `85`, `100`, `125`, `150` or `200`); the Windows launcher ignores what it does not know. A value the menu
 does not offer is ignored (the log says so) and the default is used: for `fps_limit` that is 30. Delete the file to go back to the defaults.
 

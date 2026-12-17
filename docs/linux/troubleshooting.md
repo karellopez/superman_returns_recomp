@@ -21,6 +21,7 @@ Useful lines in `game-*.log`:
 | `native Vulkan: FXAA on, anisotropic filtering 16 (device anisotropy enabled)` | the picture options were taken |
 | `native Vulkan: shadow quality 2 (shadow map 2x the game's size in each direction)` and `stacked resolve: created volume 1280x1280x4 ...` | the shadow quality in use and the size of the shadow cascades ([shadows.md](shadows.md)) |
 | `native Vulkan: render scale 75 %, upscaler AMD FSR 1, FSR 1 sharpness 80 %` and `render scale: 75 % (960x600 -> 1280x800), AMD FSR 1 (EASU + RCAS sharpness 80 %)` | the render scale at start, then the sizes and the upscaler in use (again after a change in the menu); no second line at 100 % ([render-scale.md](render-scale.md)) |
+| `native Vulkan: MSAA 4x for the 3D scene` (or `off`) | the MSAA setting in use, read at start ([antialiasing.md](antialiasing.md)); `MSAA Nx is not offered by this GPU; MSAA off` if the GPU cannot do it |
 | `native graphics: Canary pacing target=30 vsync=true ...` | the frame limit and VSync in use (`live pacing ...` after a change in the menu) |
 | `paced audio: endpoint '...'` and `paced audio: ... frames played ...` | the paced sound output is running ([audio.md](audio.md)) |
 | `null audio: silent output selected ...` | the silent test output is on (`SR_AUDIO_NULL=1`): no sound by design |
@@ -37,7 +38,7 @@ Useful lines in `game-*.log`:
   Direct3D 12 and stop). The start script removes its own copy when you pass the same option, but check your Steam
   launch options for duplicates.
 - `Native Vulkan currently requires sr_native_render_scale=1` (or `msaa_samples`, `bloom_quality`): the Vulkan
-  renderer only accepts `1` for these today. `Native Vulkan needs sr_native_shadow_quality 1 to 4`: the shadow
+  renderer only accepts `1` for these Direct3D 12 options (its own MSAA option is `--sr_native_scene_msaa`). `Native Vulkan needs sr_native_shadow_quality 1 to 4`: the shadow
   quality must be 1 to 4 (the menu offers 1, 2 and 4).
 - In Steam, the entry must not have a compatibility tool (Proton) set: it is a Linux program.
 

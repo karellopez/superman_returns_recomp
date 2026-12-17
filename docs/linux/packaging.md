@@ -46,8 +46,9 @@ prefix is used. A 142 MB play folder was measured for the tested build.
 - `play-superman.sh`: the normal way to start. The graphics settings come from the in-game settings screen (pause
   menu -> GRAPHICS OPTIONS, saved in `userdata/settings.ini`; [settings-menu.md](settings-menu.md)). Without that
   file the game starts with the Steam Deck settings: 1280x800 fullscreen, 16:10, FPS limit 30, VSync on, FXAA, 16x
-  anisotropic filtering, medium shadows, render scale 100 %. The script itself fixes only what the menu does not
-  offer: the Vulkan renderer, MSAA 1, intro videos skipped, controller input (keyboard and mouse off).
+  anisotropic filtering, medium shadows, render scale 100 %, MSAA off. The script itself fixes only what the menu
+  does not offer: the Vulkan renderer, the Direct3D 12 renderer's MSAA option at 1 (the Vulkan MSAA comes from the
+  menu), intro videos skipped, controller input (keyboard and mouse off).
 - `play-superman-16x9.sh`: the same, but always in 16:9 (black bars above and below on the Deck screen), whatever the
   settings file says. A fallback; to switch for good, use the menu's ASPECT RATIO line.
 
@@ -71,7 +72,7 @@ What the script passes to the game:
 
 ```
 --sr_renderer=native --sr_preset=custom --sr_native_api=vulkan --sr_skip_intro=true --sr_render_scale=100
---sr_native_render_scale=1 --sr_native_msaa_samples=1
+--sr_native_msaa_samples=1
 --sr_rt_shadows=false --sr_character_shadows=false --sr_rt_reflections=false --sr_dlss=off --sr_lsfg=false
 --mnk_mode=false --mnk_mouse=false
 --game_data_root=<SR_GAME_DATA> --user_data_root=<SR_USER_DATA> --log_file=<play folder>/logs/game-<date>.log

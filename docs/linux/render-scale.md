@@ -91,10 +91,8 @@ supersampling costs frame rate (150 %: about 26 FPS in the tutorial street inste
 
 ## Limits
 
-- **MSAA** is not available on Vulkan yet (the line stays "coming soon"). It needs multisampled colour and depth
-  targets for the 3D scene, pipelines that know the sample count, a resolve of colour and depth before the game's
-  first copy of them (the depth copy reads one sample), and the EDRAM alias copies between multisampled and plain
-  targets. The renderer's resolve code already has the colour resolve step; the rest is not done.
+- **MSAA** (the MSAA line, after a restart) works together with a render scale: the 3D surfaces are multisampled at
+  the scaled size ([antialiasing.md](antialiasing.md)).
 - The Direct3D 12 renderer (Windows) is unchanged: it has its own render scale (`--sr_native_render_scale`), which
   scales everything including the HUD, and no FSR 1.
 - With the global descriptor mode (a development option) the render scale is not used (always 100 %).

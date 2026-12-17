@@ -70,7 +70,10 @@ settings screen. The sun shadows (the fixed blur and the three shadow quality le
 daylight from a loaded save and in the tutorial street at night ([docs/linux/shadows.md](docs/linux/shadows.md)).
 The render scale (50 to 200 %, AMD FSR 1, bilinear, supersampling) was checked the same way in Midtown, the tutorial
 street, its pause menu and screen effects, the title flyover, in 16:10 and 16:9, with each shadow quality, and changed
-from the settings screen while playing ([docs/linux/render-scale.md](docs/linux/render-scale.md)).
+from the settings screen while playing ([docs/linux/render-scale.md](docs/linux/render-scale.md)). MSAA 2x and 4x
+were checked in Midtown and the tutorial street (with its pause menu and screen effects), in 16:10 and 16:9, with
+each shadow quality, at 75 % and 150 % render scale, and set from the settings screen
+([docs/linux/antialiasing.md](docs/linux/antialiasing.md)).
 
 Not checked yet: missions beyond the tutorial start, in-engine cutscenes, the kryptonite fight, saving, co-op, sleep
 and resume, a docked Deck on an external screen, and starting from Desktop Mode.
@@ -87,6 +90,7 @@ and resume, a docked Deck on an external screen, and starting from Desktop Mode.
 | Frame limit 30 / 45 / 60 / 90 / 120 / unlimited | in-game settings (at once); default 30 |
 | VSync | in-game settings (at once); default on |
 | FXAA | in-game settings (at once); default on |
+| MSAA 2x / 4x for the 3D picture (the HUD stays single-sample) | in-game settings (after a restart); default off ([docs/linux/antialiasing.md](docs/linux/antialiasing.md)) |
 | Render scale 50-200 % for the 3D picture (HUD and menus always at full size): below 100 % upscaled with AMD FSR 1 or bilinear, above 100 % supersampling | in-game settings, RENDER SCALE, UPSCALER, FSR 1 SHARPNESS (at once); default 100 % ([docs/linux/render-scale.md](docs/linux/render-scale.md)) |
 | Texture filtering: trilinear or 2x-16x anisotropic | in-game settings (after a restart); default 16x |
 | Shadow quality: low (the game's 640x640 shadow maps), medium (1280x1280), high (2560x2560) | in-game settings (after a restart); default medium ([docs/linux/shadows.md](docs/linux/shadows.md)) |
@@ -98,9 +102,11 @@ and resume, a docked Deck on an external screen, and starting from Desktop Mode.
 
 Not available on Linux today:
 
-- **MSAA**: shown as "coming soon" in the in-game settings. The program option exists (`--sr_native_msaa_samples`),
-  but the Vulkan renderer accepts only `1` (and only `1` for `--sr_native_bloom_quality`); any other value stops the
-  game with a message. What it needs is in [docs/linux/render-scale.md](docs/linux/render-scale.md#limits).
+- **SMAA**: not in the port (FXAA, MSAA and supersampling are). What it would need is in
+  [docs/linux/antialiasing.md](docs/linux/antialiasing.md#not-available).
+- The Direct3D 12 renderer's MSAA option `--sr_native_msaa_samples` (the game's own multisampled surfaces) and
+  `--sr_native_bloom_quality`: the Vulkan renderer accepts only `1` for both; any other value stops the game with a
+  message. The Vulkan renderer's MSAA is `--sr_native_scene_msaa` (the MSAA line of the in-game settings).
 - Ray-traced shadows and reflections, DLSS and the Windows frame generation: Direct3D 12 / Windows only.
 
 ## Play on the Steam Deck
@@ -203,6 +209,7 @@ Linux-specific fixes of this fork are described in the [docs/linux/](docs/linux/
 | [docs/linux/aspect-16-10.md](docs/linux/aspect-16-10.md) | how the 16:10 mode works and its switches |
 | [docs/linux/shadows.md](docs/linux/shadows.md) | how the game draws its sun shadows, the blur fix and the shadow quality setting |
 | [docs/linux/render-scale.md](docs/linux/render-scale.md) | the render scale, AMD FSR 1 and supersampling: settings, how it works, limits |
+| [docs/linux/antialiasing.md](docs/linux/antialiasing.md) | FXAA, MSAA and supersampling: what the game asks for, how MSAA works, pictures and cost |
 | [docs/linux/audio.md](docs/linux/audio.md) | the paced sound output and the test switches |
 | [docs/linux/performance.md](docs/linux/performance.md) | what was measured on the Deck, and the plan toward 90 FPS |
 | [docs/linux/troubleshooting.md](docs/linux/troubleshooting.md) | logs, fallbacks, common problems |
