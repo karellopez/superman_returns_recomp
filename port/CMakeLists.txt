@@ -118,6 +118,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_sources(superman_returns PRIVATE src/platform/linux_query_protect.cpp)
     target_link_options(superman_returns PRIVATE
         "LINKER:--export-dynamic-symbol=_ZN3rex6memory12QueryProtectEPvRmRNS0_10PageAccessE")
+    # The runtime's audio worker waits for its clients with a wait on several objects that spins on Linux (about
+    # 80 % of a CPU core); this rex::thread::WaitMultiple sleeps between the checks on that thread only.
+    target_sources(superman_returns PRIVATE src/platform/linux_audio_worker_wait.cpp)
+    target_link_options(superman_returns PRIVATE
+        "LINKER:--export-dynamic-symbol=_ZN3rex6thread12WaitMultipleEPPNS0_10WaitHandleEmbbNSt6chrono8durationIlSt5ratioILl1ELl1000EEEE")
     target_link_libraries(superman_returns PRIVATE ${CMAKE_DL_LIBS})
 endif()
 # Ship the already exercised join script inside the executable. The launcher
