@@ -16,7 +16,34 @@
 #include "checked_guest_memory.h"
 #endif
 
+#if (defined(__SSSE3__) || defined(__SSE4_1__)) && !defined(_MSC_VER)
+#include <immintrin.h>
+#define PM4_MIRROR_SSE 1
+#else
+#define PM4_MIRROR_SSE 0
+#endif
+#include <cstdlib>
+
 namespace superman_returns::native {
+
+#if PM4_MIRROR_SSE
+namespace {
+// SR_NATIVE_PM4_SIMD_WRITE: compare and store constant banks four registers at
+// a time (Linux default on; =0 = the register-by-register loop). The result is
+// the same: register values, change counts and dirty ranges.
+bool SimdConstantWrites() {
+  static const bool enabled=[] {
+    const char* value=std::getenv("SR_NATIVE_PM4_SIMD_WRITE");
+#if defined(__linux__)
+    return !value || !*value || *value!='0';
+#else
+    return value && *value && *value!='0';
+#endif
+  }();
+  return enabled;
+}
+}  // namespace
+#endif
 
 const std::array<uint32_t,1024>& Pm4Mirror::FloatConstants(bool pixel) const {
   const uint32_t bank=pixel?1:0;
@@ -93,7 +120,27 @@ void Pm4Mirror::WriteRange(uint32_t first,const uint8_t* words,uint32_t count) {
       uint32_t first_change=length,last_change=0;
       uint32_t changes=0;
       auto* destination=regs_+first;
-      for(size_t i=0;i<length;++i) {
+      size_t i=0;
+#if PM4_MIRROR_SSE
+      if(SimdConstantWrites()) {
+        // Four registers per step: byte-swap, compare, and store only a group
+        // that differs. Same registers, change count and first/last change as
+        // the loop below.
+        const __m128i swap=_mm_setr_epi8(3,2,1,0,7,6,5,4,11,10,9,8,15,14,13,12);
+        for(;i+4<=length;i+=4) {
+          const __m128i value=_mm_shuffle_epi8(
+              _mm_loadu_si128(reinterpret_cast<const __m128i*>(words+i*4)),swap);
+          const __m128i old=_mm_loadu_si128(reinterpret_cast<const __m128i*>(destination+i));
+          const uint32_t differ=uint32_t(~_mm_movemask_ps(_mm_castsi128_ps(_mm_cmpeq_epi32(value,old))))&0xFu;
+          if(!differ) continue;
+          changes+=uint32_t(__builtin_popcount(differ));
+          if(first_change==length) first_change=uint32_t(i)+uint32_t(__builtin_ctz(differ));
+          last_change=uint32_t(i)+32u-uint32_t(__builtin_clz(differ));
+          _mm_storeu_si128(reinterpret_cast<__m128i*>(destination+i),value);
+        }
+      }
+#endif
+      for(;i<length;++i) {
         uint32_t value;
         std::memcpy(&value,words+i*4,4);
         value=__builtin_bswap32(value);
