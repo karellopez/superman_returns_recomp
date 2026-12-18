@@ -116,8 +116,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # A fast rex::memory::QueryProtect (one PROCMAP_QUERY ioctl instead of parsing /proc/self/maps) that replaces
     # the runtime's for the whole process: the runtime calls it on every write-watch fault.
     target_sources(superman_returns PRIVATE src/platform/linux_query_protect.cpp)
+    # The same file answers rex::memory::AllocFixed's "is this range already mapped" check (it read /proc/self/maps for
+    # every 4 KB of guest memory the game commits).
     target_link_options(superman_returns PRIVATE
-        "LINKER:--export-dynamic-symbol=_ZN3rex6memory12QueryProtectEPvRmRNS0_10PageAccessE")
+        "LINKER:--export-dynamic-symbol=_ZN3rex6memory12QueryProtectEPvRmRNS0_10PageAccessE"
+        "LINKER:--export-dynamic-symbol=_ZN3rex6memory10AllocFixedEPvmNS0_14AllocationTypeENS0_10PageAccessE")
     # The runtime's audio worker waits for its clients with a wait on several objects that spins on Linux (about
     # 80 % of a CPU core); this rex::thread::WaitMultiple sleeps between the checks on that thread only.
     target_sources(superman_returns PRIVATE src/platform/linux_audio_worker_wait.cpp)
