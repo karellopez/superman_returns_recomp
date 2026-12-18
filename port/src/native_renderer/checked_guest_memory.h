@@ -66,6 +66,17 @@ class CheckedGuestReads {
     ++used_;
     return bytes;
   }
+  // Same slot rules as Read, for a range the caller has already proven readable
+  // (a plain copy, no system call).
+  std::span<const uint8_t> ReadKnownReadable(const void* source, uint32_t length) {
+    if (!source || !length || length > 0x20000000u) return {};
+    if(used_==copies_.size()) copies_.emplace_back();
+    auto& bytes=copies_[used_];
+    bytes.resize(length);
+    std::memcpy(bytes.data(), source, length);
+    ++used_;
+    return bytes;
+  }
   std::span<const uint8_t> ReadScratch(const void* source, uint32_t length) {
     if (!source || !length || length > 0x20000000u) return {};
     scratch_.resize(length);

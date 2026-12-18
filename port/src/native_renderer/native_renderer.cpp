@@ -884,9 +884,58 @@ void MeasureTextureSource(std::span<const graphics::guest::TextureRange> ranges,
     REXLOG_WARN("native texture source probe failed: error={}", error.what());
   }
 }
+#if defined(__linux__)
+// SR_NATIVE_PHYSICAL_READ_CHECK (Linux): how a checked read of guest physical memory (the 0xA0000000 view; PM4
+// constant loads, indirect buffers, texture copies) proves that its pages are mapped. Without SEH a checked read on
+// Linux is a process_vm_readv system call (~2 us; ~650 a frame in the street, 1.2 ms of the render thread). The
+// runtime's own page table of the physical heap says the same thing without a system call: the runtime commits and
+// protects those pages together with its table entries. 1 (default) = the page table, then a plain copy; 0 = the
+// system call for every read (before); 2 = both, counting any disagreement (verification; the system call's result
+// is used).
+int PhysicalReadCheckMode() {
+  static const int mode=[] {
+    const char* value=std::getenv("SR_NATIVE_PHYSICAL_READ_CHECK");
+    if(!value || !*value) return 1;
+    const int parsed=std::atoi(value);
+    return parsed>=0 && parsed<=2 ? parsed : 1;
+  }();
+  return mode;
+}
+struct PhysicalReadCheckStats {
+  uint64_t table_reads=0, table_refused=0, verified=0, disagree_readable=0, disagree_bytes=0;
+};
+PhysicalReadCheckStats physical_read_stats;
+// True when every page of physical [address, address + length) is committed and readable in the runtime's table.
+bool PhysicalRangeReadable(uint32_t physical, uint32_t length) {
+  if(!length || uint64_t(physical)+length>0x20000000ull) return false;
+  auto* heap=REX_KERNEL_MEMORY()->GetPhysicalHeap();
+  if(!heap) return false;
+  const auto access=heap->QueryRangeAccess(heap->heap_base()+physical,heap->heap_base()+physical+length-1);
+  return (uint32_t(access) & uint32_t(rex::memory::PageAccess::kReadOnly))!=0;
+}
+#endif
 std::span<const uint8_t> ReadCommittedGuest(uint8_t* base, uint32_t address, uint32_t length) {
   ++capture_timings.reads;capture_timings.bytes+=length;
   const uint8_t* source=GuestSource(base,address,length);
+#if defined(__linux__)
+  if(source && address>=0xa0000000u && address<0xc0000000u) {
+    const int mode=PhysicalReadCheckMode();
+    if(mode==1) {
+      if(PhysicalRangeReadable(address-0xa0000000u,length)) {
+        ++physical_read_stats.table_reads;
+        return checked_guest_reads.ReadKnownReadable(source,length);
+      }
+      ++physical_read_stats.table_refused;
+    } else if(mode==2) {
+      const bool table=PhysicalRangeReadable(address-0xa0000000u,length);
+      const auto checked=checked_guest_reads.Read(source,length);
+      ++physical_read_stats.verified;
+      if(table!=(checked.size()==length)) ++physical_read_stats.disagree_readable;
+      else if(table && std::memcmp(checked.data(),source,length)!=0) ++physical_read_stats.disagree_bytes;
+      return checked;
+    }
+  }
+#endif
   return source?checked_guest_reads.Read(source,length):std::span<const uint8_t>{};
 }
 
@@ -9874,6 +9923,13 @@ void Renderer::OnSwap(uint8_t* base, uint32_t front_buffer_texture, uint64_t swa
       }
     }
   }
+#if defined(__linux__)
+  if(packet_sink_ && front_frame_%600==0 && PhysicalReadCheckMode()!=0) {
+    const auto& p=physical_read_stats;
+    REXLOG_INFO("native physical reads: page table {} (refused {}), verified {} (disagree: readable {}, bytes {})",
+                p.table_reads,p.table_refused,p.verified,p.disagree_readable,p.disagree_bytes);
+  }
+#endif
   capture_timings={};
   if(front_frame_%120==0) {
     FlushTextureAudit(packet_sink_?"vulkan":"d3d12_capture",front_frame_);
