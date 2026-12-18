@@ -643,26 +643,40 @@ if(SR_CPU_TARGET OR SR_CPU_TUNE)
     message(STATUS "CPU target: ${sr_cpu_options}")
 endif()
 
-# Experimental Release build for profiling cross-file guest/native call costs.
-# Keep the ordinary instruction and floating-point settings unchanged.
+# ThinLTO: the program's own code is optimized across files at link time. Release builds with Clang only; it
+# changes neither the instruction set nor the floating-point policy. Windows: LLD through clang-cl's linker flags.
+# Linux: ld.lld (lld-<version> next to clang), with a bounded number of back-end jobs and an incremental cache in the
+# build folder (a relink after a small change reuses the unchanged parts).
 option(SR_THIN_LTO "Enable Clang ThinLTO for Release guest/native/Vulkan code" OFF)
+set(SR_THIN_LTO_JOBS "4" CACHE STRING "Linux: ThinLTO back-end jobs at link time")
 if(SR_THIN_LTO)
-    if(NOT WIN32 OR NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-        message(FATAL_ERROR "SR_THIN_LTO currently requires Windows Clang with LLD")
+    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR NOT (WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux"))
+        message(FATAL_ERROR "SR_THIN_LTO requires Clang with LLD on Windows or Linux")
     endif()
     foreach(sr_lto_target IN ITEMS superman_returns superman_returns_recomp sr_native sr_vulkan_core)
         if(TARGET ${sr_lto_target})
             target_compile_options(${sr_lto_target} PRIVATE $<$<CONFIG:Release>:-flto=thin>)
         endif()
     endforeach()
-    target_link_options(superman_returns PRIVATE
-        $<$<CONFIG:Release>:-flto=thin>
-        $<$<CONFIG:Release>:-Wl,/opt:lldltojobs=2>
-        "$<$<CONFIG:Release>:-Wl,/lldltocache:${CMAKE_CURRENT_BINARY_DIR}/thin-lto-cache>")
+    if(WIN32)
+        target_link_options(superman_returns PRIVATE
+            $<$<CONFIG:Release>:-flto=thin>
+            $<$<CONFIG:Release>:-Wl,/opt:lldltojobs=2>
+            "$<$<CONFIG:Release>:-Wl,/lldltocache:${CMAKE_CURRENT_BINARY_DIR}/thin-lto-cache>")
+    else()
+        target_link_options(superman_returns PRIVATE
+            $<$<CONFIG:Release>:-flto=thin>
+            $<$<CONFIG:Release>:-fuse-ld=lld>
+            "$<$<CONFIG:Release>:LINKER:--thinlto-jobs=${SR_THIN_LTO_JOBS}>"
+            "$<$<CONFIG:Release>:LINKER:--thinlto-cache-dir=${CMAKE_CURRENT_BINARY_DIR}/thin-lto-cache>")
+    endif()
 endif()
 
 # Instrument/train/use are separate builds. Ordinary releases stay unprofiled;
 # neither this option nor ThinLTO changes ISA or floating-point policy.
+# On Linux the instrumented build keeps its counters in the profile file while it runs (continuous mode), so a run
+# that is stopped or killed still leaves a complete profile; LLVM_PROFILE_FILE must then contain %c (for example
+# LLVM_PROFILE_FILE=/path/train-%p%c.profraw).
 set(SR_PGO_MODE "OFF" CACHE STRING "Clang Release PGO: OFF, GENERATE or USE")
 set_property(CACHE SR_PGO_MODE PROPERTY STRINGS OFF GENERATE USE)
 set(SR_PGO_PROFILE "" CACHE FILEPATH "Indexed .profdata input for SR_PGO_MODE=USE")
@@ -670,11 +684,14 @@ if(NOT SR_PGO_MODE MATCHES "^(OFF|GENERATE|USE)$")
     message(FATAL_ERROR "SR_PGO_MODE must be OFF, GENERATE or USE")
 endif()
 if(NOT SR_PGO_MODE STREQUAL "OFF")
-    if(NOT WIN32 OR NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-        message(FATAL_ERROR "SR_PGO_MODE currently requires Windows Clang")
+    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR NOT (WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux"))
+        message(FATAL_ERROR "SR_PGO_MODE requires Clang on Windows or Linux")
     endif()
     if(SR_PGO_MODE STREQUAL "GENERATE")
         set(sr_pgo_option "-fprofile-instr-generate")
+        if(NOT WIN32)
+            list(APPEND sr_pgo_option "-fprofile-continuous")
+        endif()
         target_compile_definitions(superman_returns PRIVATE $<$<CONFIG:Release>:SR_PGO_GENERATE=1>)
     else()
         if(NOT EXISTS "${SR_PGO_PROFILE}" OR IS_DIRECTORY "${SR_PGO_PROFILE}")
