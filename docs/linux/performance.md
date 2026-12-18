@@ -450,6 +450,59 @@ hashing (for buffers whose page watch was given up because the game writes them 
 of the device state, and the reference counting of the textures and shaders each draw holds. The Vulkan recorder
 (~25-27 ms a frame in the street) is now the slowest thread next to the render thread.
 
+## Texture hashing and the Vulkan recorder (December 2026)
+
+After the capture changes above, the render thread and the Vulkan recorder limited together. Seven more changes,
+each with its own switch (on by default on Linux, `=0` = the behaviour before; the Windows build keeps the old path
+unless a switch asks for the new one). None changes what reaches the GPU.
+
+| Switch | Thread | What it does |
+| --- | --- | --- |
+| `SR_NATIVE_TEXTURE_HASH_IN_PLACE` | render thread | Every new texture and every 16-frame re-check of an unchanged one is hashed to learn whether it changed. Without Windows' structured exceptions the program first copied the whole texture with a `process_vm_readv` system call (16-200 KB each, about 900 a second). It now asks the runtime's page table (as `SR_NATIVE_PHYSICAL_READ_CHECK` does) and hashes the bytes where they are when every page is readable: the same value, without the system call and the copy. `2` = verification: both ways for every range, disagreements counted in the log line "native texture hashes". |
+| `SR_VULKAN_CONSTANT_SNAPSHOT_REUSE` | recorder | The replay worker shares an unchanged vertex or pixel constant bank between draws as one immutable snapshot object. When a draw's bank is the same object as the one the recorder last copied into the current constant buffer of this frame, the draw binds that copy (its offset) instead of copying the 4 KB again, without reading the bank. About 800 vertex and 1,650 pixel banks of ~2,700 draws a frame in the street. `2` = verification: every reuse compares the earlier copy in the mapped memory with the bank. (The older opt-in `SR_VULKAN_CONSTANT_BANK_CACHE=1`, which compares the contents, takes precedence when set.) |
+| `SR_VULKAN_DESCRIPTOR_REPEAT` | recorder | The descriptor sets of a draw are looked up in a cache by a key of about 200 words (each bound buffer and texture resolved through the resource maps, the sampler bits of each slot). When a draw binds the same resource IDs with the same sampler bits as the previous draw, no buffer or texture was replaced or removed since (a counter in the resource store) and the previous draw's entry came from the cache, the lookup is skipped and that entry is used: the lookup would return the same entry. About one draw in five. `2` = verification: the lookup is done anyway and compared. |
+| `SR_VULKAN_RELEASE_PACKETS_ON_PRODUCER` | recorder, replay worker | After recording a frame, the recorder destroyed its ~3,000 draw packets (captured textures, constants, buffers, command batches) before it could take the next frame. They are now released by the replay worker, which made them, right after it hands over the next frame. |
+| `SR_VULKAN_HOLD_BUFFER` | recorder | An unchanged vertex or index buffer is only marked as used by the frame, without making and dropping a copy of its pointer. |
+| `SR_VULKAN_WAIT_SHADERS_SET` | recorder | Before recording, the frame's distinct shaders are collected with a set instead of a linear search of the list for each of the ~5,000 shader references (same shaders, same order). |
+| `SR_NATIVE_SINK_POLICY_ONCE` | replay worker | The packet failure policy read two environment variables for every packet (`getenv` scans the whole environment); it is now read once. |
+
+Checked on the street and Midtown routes with the verification modes: 168,000 texture ranges hashed both ways with
+the same results, 9.2 million reused constant banks compared byte for byte with the banks they stand for (0
+differences), and 2.2 million repeated descriptor lookups that returned the same entry as the full lookup (0
+differences). Same-moment pictures look the same.
+
+Before and after (one warm copy, the programs in turn; the street at the 30 limit 5 runs each, the other rows one
+or two runs; median per picture; ranges are over the runs):
+
+| Scene, limit | Render thread CPU | of it in the kernel | Replay worker | Vulkan recorder | Render thread waiting at the swap |
+| --- | --- | --- | --- | --- | --- |
+| Street, limit 30, standing | 30.3-30.6 / 27.4-28.4 ms | 2.0 / 0.0 ms | 17.7-18.6 / 14.2-14.8 ms | 26.6-27.5 / 25.1-25.6 ms | 0 / 0 |
+| Street, limit 30, flying | 27.6-30.1 / 25.3-28.2 ms | 2.0 / 0.0 ms | 16.0-18.9 / 13.4-15.1 ms | 24.2-28.3 / 23.8-26.7 ms | 0 / 0 |
+| Street, no limit, flying | 29.8 / 26.6 ms | 2.0 / 0.0 ms | 18.5 / 15.0 ms | 27.9 / 26.0 ms | 3.2 / 0 ms |
+| Midtown, limit 30 | 22.6-23.2 / 21.1-22.0 ms | 2.0 / 0.0 ms | 11.5-12.2 / 9.9-10.9 ms | 17.9-18.6 / 17.8-18.5 ms | 0 / 0 |
+| Midtown, no limit | 24.2 / 22.6 ms | 2.0 / 0.0 ms | 13.4 / 12.2 ms | 21.5 / 21.6 ms | 0 / 0 |
+
+| Scene, limit | FPS before / after | 1 % low before / after | Longest frame before / after |
+| --- | --- | --- | --- |
+| Street, limit 30, flying | 29.2-29.9 / 30.0 (every run) | 23.4-25.0 / 26.1-26.3 | 43.8-61.0 / 39.4-41.3 ms |
+| Street, no limit, standing / flying | 29.5 / 29.9 -> 32.5 / 35.0 | 23.4 / 23.7 -> 23.7 / 27.5 | 81.3 / 65.1 -> 65.5 / 38.8 ms |
+| Street, limit 45, standing / flying | 29.4 / 31.4 -> 33.1 / 34.4 | 23.6 / 25.2 -> 24.2 / 27.6 | |
+| Midtown, no limit | 37.6 / 41.9 | 28.0 / 31.2 | 42.0 / 44.7 ms |
+| Midtown, limit 45 | 37.4 / 40.8 | 28.0 / 31.3 | 42.5 / 36.1 ms |
+| Title flyover, no limit | 43.8 / 46.3 | 26.7 / 30.2 | 51.5 / 49.7 ms |
+
+The texture hashing is the render thread's whole gain (with it off, its kernel time and the timed capture are back).
+The release of the packets by the replay worker is what removes the render thread's wait at the swap without a
+limit: in one pair of runs without a limit in the street, with it off 30.4 / 30.9 FPS and a wait of 2.4 / 3.7 ms a
+picture, with it on 32.6 / 33.4 FPS and no wait. In the street at the 30 limit, frames longer than 50 ms after the
+street has appeared (40 s to the end of the route, 5 runs each): 9 with the program before the capture changes, 5
+before this change, 0 after. The street's first appearance still gives 1-2 frames of 50-70 ms (the first capture of
+about 1,700 new textures and buffers).
+
+What limits now: in the street without a limit the render thread (~27 ms, of which the game's own code ~15-16 ms) and
+the recorder (~26 ms) meet again, with the GPU close behind (~24 ms at the automatic clock); in Midtown they are at
+~22-23, ~21-22 and ~21 ms. A steady 45 in the street needs both CPU threads under ~22 ms.
+
 ## Where the time goes (no limit, an earlier measurement before the QueryProtect fix)
 
 Busy time per frame, median, from the renderer's frame timeline (`SR_FRAME_TIMELINE`):
@@ -477,9 +530,9 @@ In order, each change with its own switch and measured on and off:
    the first capture of new textures when an area loads (50-170 ms frames), the exact screen rate for pacing
    (VK_EXT_present_timing).
 2. Cut the port's own CPU costs for a steady 45 and then 60: on the render thread the per-draw copies and checks of
-   the capture (about half of its time; a first 1-2 ms is done, see "The render thread's capture"), in the Vulkan
-   recorder the bindings and descriptors (about 6 ms each of its ~28 ms; it now holds the pictures as much as the
-   render thread), in the replay worker the copies. The GPU then needs a higher clock or render scale 75 % with AMD
+   the capture (about half of its time; 3-5 ms are done, see "The render thread's capture" and "Texture hashing and
+   the Vulkan recorder"), in the Vulkan recorder the descriptor lookups and the resource lookups of every draw (it
+   still holds the pictures as much as the render thread), in the replay worker the copies. The GPU then needs a higher clock or render scale 75 % with AMD
    FSR 1 for 60.
 3. The game's own render code is about 15-16 ms a picture in the street: a real 60 is just possible, a real 90 is
    not. For 90 on screen: in-between pictures made by the renderer (the last recorded frame drawn again with an

@@ -150,6 +150,13 @@ comparisons).
 | `SR_NATIVE_PM4_DIRECT_DEPS=0` | the memory PM4 packets reference is staged in a second copy before it is added to the batch (the old way) |
 | `SR_NATIVE_TEXTURE_HASH_MAP=0` | the captured texture entries are kept in an ordered map (the old way; default: a hash map) |
 | `SR_NATIVE_SHADER_LOOKUP_ONCE=0` | a draw's shaders are registered and looked up under three locks of the shader registry (the old way; default: one) |
+| `SR_NATIVE_TEXTURE_HASH_IN_PLACE=<n>` | how the capture hashes a texture to see whether it changed: `1` (default) in place after the runtime's page table says it is readable; `0` a `process_vm_readv` copy of the texture first (the old way); `2` both for every range, disagreements counted in the log line "native texture hashes" ([performance.md](performance.md#texture-hashing-and-the-vulkan-recorder-december-2026)) |
+| `SR_VULKAN_CONSTANT_SNAPSHOT_REUSE=<n>` | `1` (default) a draw that shares the previous copied constant bank binds that copy; `0` every bank is copied for every draw (the old way); `2` every reuse is compared with the bank (log: `constant_reuse_checks` / `constant_reuse_disagree` in the `SR_VULKAN_PROFILE=1` line) |
+| `SR_VULKAN_DESCRIPTOR_REPEAT=<n>` | `1` (default) a draw that binds exactly what the previous draw bound reuses its descriptor sets without the cache lookup; `0` the lookup for every draw (the old way); `2` the lookup anyway, compared (log: `repeat_checks` / `repeat_disagree`) |
+| `SR_VULKAN_RELEASE_PACKETS_ON_PRODUCER=0` | the Vulkan recorder destroys a recorded frame's packets itself before it takes the next frame (the old way; default: the replay worker releases them after the next hand-over) |
+| `SR_VULKAN_HOLD_BUFFER=0` | an unchanged buffer is fetched as a pointer copy for every draw (the old way) |
+| `SR_VULKAN_WAIT_SHADERS_SET=0` | a frame's shaders are collected with a linear search (the old way) |
+| `SR_NATIVE_SINK_POLICY_ONCE=0` | the replay worker reads the packet failure policy from the environment for every packet (the old way) |
 | `SR_VULKAN_SHADER_RESULT_REUSE=0` | always go through the shader script, even for a cached result |
 | `SR_BENCH_INPUT=<file>` | a test pad inside the game that reads button and stick commands from a file every 100 ms (for automated runs) |
 
