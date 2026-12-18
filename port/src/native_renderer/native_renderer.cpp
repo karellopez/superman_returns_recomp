@@ -942,7 +942,51 @@ bool PhysicalRangeReadable(uint32_t physical, uint32_t length) {
   const auto access=heap->QueryRangeAccess(heap->heap_base()+physical,heap->heap_base()+physical+length-1);
   return (uint32_t(access) & uint32_t(rex::memory::PageAccess::kReadOnly))!=0;
 }
+// SR_NATIVE_TEXTURE_HASH_IN_PLACE (Linux): the change check of a captured texture (every new texture and every
+// re-check of an unchanged one) hashes its guest bytes. Without SEH, HashGuestRange first copies the whole range
+// with a process_vm_readv system call (16-200 KB each, tens of thousands a minute on the render thread). When the
+// runtime's page table says every page of the range is readable (as for the physical reads above), the bytes are
+// hashed where they are: the hash of the same bytes, without the system call and the extra copy. 1 (default) =
+// the page table, then the hash in place (a refused range takes the system call); 0 = the system call for every
+// range (before); 2 = both for every range, counting disagreements (verification; the system call's result is used).
+int TextureHashInPlaceMode() {
+  static const int mode=[] {
+    const char* value=std::getenv("SR_NATIVE_TEXTURE_HASH_IN_PLACE");
+    if(!value || !*value) return 1;
+    const int parsed=std::atoi(value);
+    return parsed>=0 && parsed<=2 ? parsed : 1;
+  }();
+  return mode;
+}
+struct TextureHashInPlaceStats {
+  uint64_t in_place=0, refused=0, verified=0, disagree_readable=0, disagree_value=0;
+};
+TextureHashInPlaceStats texture_hash_stats;
 #endif
+// Hashes guest physical [physical, physical + length) (the 0xA0000000 view) into `hash` (the seed on entry), as
+// HashGuestRange does; false when the range is not readable (`hash` is then unchanged).
+bool HashPhysicalTextureRange(uint8_t* base, uint32_t physical, uint32_t length, uint64_t& hash) {
+  const uint8_t* source=GuestSource(base,0xa0000000u+physical,length);
+#if defined(__linux__)
+  const int mode=TextureHashInPlaceMode();
+  if(source && length && mode!=0) {
+    const bool table=PhysicalRangeReadable(physical,length);
+    if(mode==1) {
+      if(table) {++texture_hash_stats.in_place;hash=TextureHash()(source,length,hash);return true;}
+      ++texture_hash_stats.refused;
+    } else {
+      uint64_t copied=hash;
+      const bool readable=HashGuestRange(source,length,hash,TextureHash(),copied);
+      ++texture_hash_stats.verified;
+      if(table!=readable) ++texture_hash_stats.disagree_readable;
+      else if(table && TextureHash()(source,length,hash)!=copied) ++texture_hash_stats.disagree_value;
+      if(readable) hash=copied;
+      return readable;
+    }
+  }
+#endif
+  return HashGuestRange(source,length,hash,TextureHash(),hash);
+}
 std::span<const uint8_t> ReadCommittedGuest(uint8_t* base, uint32_t address, uint32_t length) {
   ++capture_timings.reads;capture_timings.bytes+=length;
   const uint8_t* source=GuestSource(base,address,length);
@@ -8978,8 +9022,7 @@ void Renderer::CaptureTextures(uint8_t* base) {
         // changed cost ~30 ms of the guest thread; the copy now happens only for a changed texture.
         ++capture_timings.reads;capture_timings.bytes+=range.length;
         started=std::chrono::steady_clock::now();
-        const bool hashed=HashGuestRange(GuestSource(base,0xa0000000u+range.address,range.length),range.length,hash,
-            TextureHash(),hash);
+        const bool hashed=HashPhysicalTextureRange(base,range.address,range.length,hash);
         const auto elapsed = std::chrono::steady_clock::now()-started;
         capture_timings.hash_us+=std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count();
         if (probe) probe_ns += std::chrono::duration<double, std::nano>(elapsed).count();
@@ -9959,6 +10002,11 @@ void Renderer::OnSwap(uint8_t* base, uint32_t front_buffer_texture, uint64_t swa
     const auto& p=physical_read_stats;
     REXLOG_INFO("native physical reads: page table {} (refused {}), verified {} (disagree: readable {}, bytes {})",
                 p.table_reads,p.table_refused,p.verified,p.disagree_readable,p.disagree_bytes);
+  }
+  if(packet_sink_ && front_frame_%600==0 && TextureHashInPlaceMode()!=0) {
+    const auto& h=texture_hash_stats;
+    REXLOG_INFO("native texture hashes: in place {} (refused {}), verified {} (disagree: readable {}, value {})",
+                h.in_place,h.refused,h.verified,h.disagree_readable,h.disagree_value);
   }
 #endif
   capture_timings={};
