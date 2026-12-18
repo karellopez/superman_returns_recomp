@@ -116,13 +116,16 @@ comparisons).
 | Switch | What it does |
 | --- | --- |
 | `SR_LOG_FPS=1` | writes the game's FPS to the log every 2 s |
-| `SR_FRAME_TIMELINE=<file>` | per-frame timing of the game thread, the renderer, the recorder and the GPU (`tools/analysis/frame_timeline_report.py` summarises it) |
+| `SR_FRAME_TIMELINE=<file>` | per-frame timing of the game thread, the renderer, the recorder and the GPU (`tools/analysis/frame_timeline_report.py` summarises it); on Linux also the render thread's own CPU and kernel time, page faults and waits per frame, page-watch counts, and the recorder's wait for shaders, pipelines made during play, the pipeline cache checkpoint and the live buffers/images ([performance.md](performance.md#stutters-and-hitches)) |
 | `SR_FRAME_TIMELINE_DETAIL=1` | with the timeline: finer parts of the game thread's capture |
 | `SR_VULKAN_PROFILE=1` | the Vulkan recorder's time split, averaged over 120 frames |
 | `SR_VULKAN_DUMP_FRAME=<n>` or `SR_VULKAN_DUMP_TRIGGER=<file>`, with `SR_VULKAN_DUMP_DIR=<folder>` | dump the draws and textures of one frame |
 | `SR_VULKAN_BUFFER_BLOCKS=0` | one GPU memory allocation per buffer (old behaviour; very slow on the Deck) |
 | `SR_VULKAN_STACKED_VOLUMES=0` | keep the stacked shadow texture as a 2D array (old behaviour; no sun shadows) |
 | `SR_VULKAN_SHADOW_SMOOTH=0` | at shadow quality 2 and 4: plain filtered reads of the shadow cascades instead of the smooth ones (for comparisons) |
+| `SR_AUDIO_WORKER_WAIT_SLEEP=0` | the runtime's audio worker waits for its sound clients the runtime's own way again (it spins: about 80 % of a CPU core); default: it sleeps 0.5 ms between checks ([performance.md](performance.md#switches-for-steadier-frames-december-2026)) |
+| `SR_NATIVE_TEXTURE_RECHECK_SPREAD=0` | unchanged textures are re-checked all in the same frame every 16 frames again (the old schedule; a longer frame twice a second) |
+| `SR_VULKAN_REPEAT_HZ=<n>` | without a frame limit: show a repeated picture at most n times a second (default 120; `0` = no limit, the old behaviour) |
 | `SR_VULKAN_SHADER_RESULT_REUSE=0` | always go through the shader script, even for a cached result |
 | `SR_BENCH_INPUT=<file>` | a test pad inside the game that reads button and stick commands from a file every 100 ms (for automated runs) |
 
