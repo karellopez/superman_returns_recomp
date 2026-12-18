@@ -10,6 +10,9 @@
 #include <cstring>
 #include <fstream>
 #include <optional>
+#include <atomic>
+#include <cstdlib>
+#include <thread>
 #if defined(_WIN32)
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -337,14 +340,51 @@ bool GamePipelineStore::CompatiblePass(TargetPass& pass,Error& e) {
   pass.context=&c_;pass.owns_handles=true;
   return Check(c_.f.vkCreateRenderPass(c_.device,&create,nullptr,&pass.render_pass),"Create prewarm compatible render pass",e);
 }
+namespace {
+// Start-up prewarm switches (Linux defaults; Windows keeps the single-threaded prewarm that keeps every description).
+// SR_VULKAN_PREWARM_THREADS: threads that create the described pipelines at start (1 = one after the other, as before).
+// SR_VULKAN_PRUNE_DESCRIPTIONS=0: keep descriptions whose shaders are not in the shader library (as before).
+uint32_t PrewarmThreads() {
+  static const uint32_t threads=[] {
+    const char* value=std::getenv("SR_VULKAN_PREWARM_THREADS");
+#if defined(_WIN32)
+    uint32_t fallback=1;
+#else
+    uint32_t fallback=std::clamp(std::thread::hardware_concurrency()/2,1u,4u);
+#endif
+    if(!value || !*value) return fallback;
+    return std::clamp(uint32_t(std::strtoul(value,nullptr,10)),1u,8u);
+  }();
+  return threads;
+}
+bool PruneDescriptions() {
+  const char* value=std::getenv("SR_VULKAN_PRUNE_DESCRIPTIONS");
+#if defined(_WIN32)
+  return value && value[0]=='1';
+#else
+  return !(value && value[0]=='0');
+#endif
+}
+}  // namespace
 bool GamePipelineStore::PrewarmObserved(shaders::VulkanShaderService& service,Error& e) {
-  uint64_t failures=0,deferred=0;const auto before=stats_.prewarmed;
+  uint64_t failures=0,deferred=0,pruned=0;const auto before=stats_.prewarmed;
+  const auto started=std::chrono::steady_clock::now();
+  // A description whose shaders are not in the shader library cannot be prepared at start, and the draw that needs it
+  // builds its pipeline anyway: such descriptions come from shaders of an older build of the shader tools and are
+  // dropped (only with a loaded library, so a missing library never empties the file). Multisampled descriptions of
+  // another MSAA setting stay.
+  const bool prune=PruneDescriptions() && service.PrecompiledCount()>0;
+  struct Job {
+    GamePipelineKey key;GamePipelinePlan plan;TargetPass pass;
+    std::shared_ptr<const shaders::CompiledShader> vs,ps;std::shared_ptr<GamePipeline> pipeline;Error error;
+  };
+  std::vector<std::unique_ptr<Job>> jobs;std::vector<GamePipelineKey> kept;kept.reserve(observed_.size());
   for(const auto& key:observed_) {
-    if(pipelines_.contains(key))continue;
-    GamePipelinePlan plan;TargetPass pass;Error failure;
-    bool valid=DecodeGamePipelineSeed(key,plan,pass,failure);
+    if(pipelines_.contains(key)) {kept.push_back(key);continue;}
+    auto job=std::make_unique<Job>();Error failure;
+    bool valid=DecodeGamePipelineSeed(key,job->plan,job->pass,failure);
     // Scene MSAA: only the multisampled pipelines of the sample count in use (the others wait for a draw).
-    if(valid && pass.samples!=VK_SAMPLE_COUNT_1_BIT && pass.samples!=prewarm_samples_) {++deferred;++stats_.prewarm_deferred;continue;}
+    if(valid && job->pass.samples!=VK_SAMPLE_COUNT_1_BIT && job->pass.samples!=prewarm_samples_) {++deferred;++stats_.prewarm_deferred;kept.push_back(key);continue;}
     auto vs=valid?service.FindReadyByDigest(key[key.size()-2],shaders::ShaderStage::kVertex):nullptr;
     auto ps=valid && key.back()?service.FindReadyByDigest(key.back(),shaders::ShaderStage::kPixel):nullptr;
     // A release can start without any locally generated SPIR-V. The
@@ -352,18 +392,45 @@ bool GamePipelineStore::PrewarmObserved(shaders::VulkanShaderService& service,Er
     // from the runtime-compiled shader. Missing artifacts are expected here.
     if(valid && (!vs || (key.back() && !ps))) {
       ++deferred;++stats_.prewarm_deferred;
+      if(prune) ++pruned;else kept.push_back(key);
       continue;
     }
+    kept.push_back(key);
     if(!valid || !Validate(*vs,ps.get(),failure) ||
-        !ValidateGamePipelineFeatures(plan,pass.color_count,c_.properties.limits,c_.enabled_features,failure) ||
-        !CompatiblePass(pass,failure) || !CreatePipeline(plan,pass,*vs,ps.get(),0,failure,true)) {
+        !ValidateGamePipelineFeatures(job->plan,job->pass.color_count,c_.properties.limits,c_.enabled_features,failure) ||
+        !CompatiblePass(job->pass,failure)) {
       ++failures;++stats_.prewarm_failed;
       c_.Log("Vulkan description prewarm failed: "+failure.message);
+      continue;
     }
+    job->key=key;job->vs=std::move(vs);job->ps=std::move(ps);jobs.push_back(std::move(job));
   }
+  if(pruned) {observed_=std::move(kept);cache_dirty_=true;}
+  // Creating a pipeline is independent of every other one: with an empty driver cache (a first start, or after a
+  // driver update) each takes ~25 ms on the Deck, so several threads share the list.
+  const uint32_t threads=uint32_t(std::min<size_t>(PrewarmThreads(),jobs.size()));
+  auto build=[this](Job& job) {job.pipeline=BuildPipeline(job.plan,job.pass,*job.vs,job.ps.get(),job.error);};
+  if(threads<=1) {
+    for(auto& job:jobs) build(*job);
+  } else {
+    std::atomic<size_t> next{0};std::vector<std::thread> pool;pool.reserve(threads);
+    for(uint32_t i=0;i<threads;++i) pool.emplace_back([&] {for(size_t k;(k=next.fetch_add(1))<jobs.size();) build(*jobs[k]);});
+    for(auto& thread:pool) thread.join();
+  }
+  for(auto& job:jobs) {
+    ++stats_.attempts;++VulkanCacheAudit::startup_attempts;
+    if(!job->pipeline) {
+      ++stats_.failed;++VulkanCacheAudit::startup_failures;++failures;++stats_.prewarm_failed;
+      c_.Log("Vulkan description prewarm failed: "+job->error.message);
+      continue;
+    }
+    pipelines_[job->key]=job->pipeline;cache_dirty_=true;++stats_.created;++stats_.prewarmed;
+  }
+  const auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-started).count();
   c_.Log("Vulkan description prewarm: observed="+std::to_string(observed_.size())+
       " ready="+std::to_string(stats_.prewarmed-before)+" deferred="+std::to_string(deferred)+
-      " failed="+std::to_string(failures));
+      " failed="+std::to_string(failures)+" pruned="+std::to_string(pruned)+" threads="+std::to_string(std::max(threads,1u))+
+      " ms="+std::to_string(ms));
   if(failures)return Fail(e,"Some observed Vulkan pipelines could not be prewarmed");
   e={};return true;
 }
@@ -420,8 +487,10 @@ std::shared_ptr<GamePipeline> GamePipelineStore::AcquireValidated(const guest::D
   ++VulkanCacheAudit::description_misses;
   return CreatePipeline(plan,pass,vs,ps,serial,e);
 }
-std::shared_ptr<GamePipeline> GamePipelineStore::CreatePipeline(const GamePipelinePlan& plan,const TargetPass& pass,
-    const shaders::CompiledShader& vs,const shaders::CompiledShader* ps,uint64_t serial,Error& e,bool startup) {
+// Makes the Vulkan pipeline of a plan and touches nothing else of the store, so the start-up prewarm can run it on
+// several threads at once (vkCreateGraphicsPipelines and the driver cache are thread-safe).
+std::shared_ptr<GamePipeline> GamePipelineStore::BuildPipeline(const GamePipelinePlan& plan,const TargetPass& pass,
+    const shaders::CompiledShader& vs,const shaders::CompiledShader* ps,Error& e,uint64_t* create_ns) const {
   for(auto& a:plan.attributes) {VkFormatProperties props{};c_.f.vkGetPhysicalDeviceFormatProperties(c_.physical,a.format,&props);if(!(props.bufferFeatures&VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT)) {Fail(e,"Vertex format unsupported by device");return {};}}
   VkShaderModule modules[2]{};auto release=[&]{for(auto m:modules) if(m) c_.f.vkDestroyShaderModule(c_.device,m,nullptr);};
   VkPipelineShaderStageCreateInfo stages[2]{};std::array<std::string,2> entries;uint32_t stage_count=ps?2:1;
@@ -434,12 +503,20 @@ std::shared_ptr<GamePipeline> GamePipelineStore::CreatePipeline(const GamePipeli
   VkDynamicState dynamic[]{VK_DYNAMIC_STATE_VIEWPORT,VK_DYNAMIC_STATE_SCISSOR,VK_DYNAMIC_STATE_BLEND_CONSTANTS,VK_DYNAMIC_STATE_STENCIL_REFERENCE};VkPipelineDynamicStateCreateInfo dyn{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};dyn.dynamicStateCount=4;dyn.pDynamicStates=dynamic;
   VkGraphicsPipelineCreateInfo info{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};info.stageCount=stage_count;info.pStages=stages;info.pVertexInputState=&vertex;info.pInputAssemblyState=&assembly;info.pViewportState=&viewport;info.pRasterizationState=&plan.raster;info.pMultisampleState=&samples;info.pDepthStencilState=&plan.depth;info.pColorBlendState=&blend;info.pDynamicState=&dyn;info.layout=layout_;info.renderPass=pass.render_pass;
   auto p=std::make_shared<GamePipeline>();p->context=&c_;p->bindings=plan.bindings;
-  ++stats_.attempts;
-  if(startup)++VulkanCacheAudit::startup_attempts;else ++VulkanCacheAudit::pipeline_attempts;
   const auto create_started=std::chrono::steady_clock::now();
   auto status=c_.f.vkCreateGraphicsPipelines(c_.device,driver_cache_,1,&info,nullptr,&p->handle);release();
-  if(!startup) stats_.create_ns+=uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-create_started).count());
-  if(!Check(status,"Create game graphics pipeline",e)) {
+  if(create_ns) *create_ns=uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-create_started).count());
+  if(!Check(status,"Create game graphics pipeline",e)) return {};
+  e={};return p;
+}
+std::shared_ptr<GamePipeline> GamePipelineStore::CreatePipeline(const GamePipelinePlan& plan,const TargetPass& pass,
+    const shaders::CompiledShader& vs,const shaders::CompiledShader* ps,uint64_t serial,Error& e,bool startup) {
+  ++stats_.attempts;
+  if(startup)++VulkanCacheAudit::startup_attempts;else ++VulkanCacheAudit::pipeline_attempts;
+  uint64_t create_ns=0;
+  auto p=BuildPipeline(plan,pass,vs,ps,e,&create_ns);
+  if(!startup) stats_.create_ns+=create_ns;
+  if(!p) {
     ++stats_.failed;if(startup)++VulkanCacheAudit::startup_failures;else ++VulkanCacheAudit::pipeline_failures;return {};
   }
   pipelines_[plan.key]=p;cache_dirty_=true;++stats_.created;

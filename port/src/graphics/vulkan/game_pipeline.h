@@ -73,6 +73,8 @@ public:
 private:
   bool Validate(const shaders::CompiledShader&,const shaders::CompiledShader*,Error&) const;
   std::shared_ptr<GamePipeline> AcquireValidated(const guest::DrawPacket&,const TargetPass&,const shaders::CompiledShader&,const shaders::CompiledShader*,uint64_t vs_digest,uint64_t ps_digest,uint64_t submission,Error&);
+  std::shared_ptr<GamePipeline> BuildPipeline(const GamePipelinePlan&,const TargetPass&,
+      const shaders::CompiledShader&,const shaders::CompiledShader*,Error&,uint64_t* create_ns=nullptr) const;
   std::shared_ptr<GamePipeline> CreatePipeline(const GamePipelinePlan&,const TargetPass&,
       const shaders::CompiledShader&,const shaders::CompiledShader*,uint64_t,Error&,bool startup=false);
   bool CompatiblePass(TargetPass&,Error&);
