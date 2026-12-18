@@ -675,6 +675,21 @@ bool Pm4DirectDependencies() {
   }();
   return enabled;
 }
+// SR_NATIVE_COMMAND_IN_PLACE (Linux default on; 0 = before, the Windows default): each captured command (~3,700 a
+// frame in the street) was filled in a member, moved into the batch at its end (its 35 texture and shader references
+// and the rest, ~0.7 KB) and the member reset through a temporary. It is now made in the batch's command list at
+// BeginCmd and filled there. The same fields get the same values; the batch holds the same commands in the same order.
+bool CommandInPlace() {
+  static const bool enabled=[] {
+    const char* value=std::getenv("SR_NATIVE_COMMAND_IN_PLACE");
+#if defined(__linux__)
+    return !value || !*value || *value!='0';
+#else
+    return value && *value && *value!='0';
+#endif
+  }();
+  return enabled;
+}
 // SR_NATIVE_PM4_FRONT_FETCH_ONLY: the render thread keeps its own PM4 mirror only to know the texture fetch
 // constants (and the resolve copy state) at each draw; the replay worker rebuilds the whole register state, float
 // constants included, from the same captured bytes in its own mirror. So the render thread's mirror skips the ALU
@@ -6369,8 +6384,8 @@ bool Renderer::PlanStreams(uint8_t* base, uint32_t dev, uint32_t decl, VertexRan
   DetailScope scope(capture_timings.fe_streams_ns);
   if (!decl) return false;
   DetailScope prep_scope(capture_timings.fs_prep_ns);
-  cur_.dynamic_vertex_fetch = DynamicVertexFetch(base, dev);
-  if (cur_.dynamic_vertex_fetch) range = nullptr;
+  cur_->dynamic_vertex_fetch = DynamicVertexFetch(base, dev);
+  if (cur_->dynamic_vertex_fetch) range = nullptr;
   const uint32_t streams_used = ReadVertexDeclarationInfo(base, decl).streams_used & 0xFFFFu;
   prep_scope.Stop();
   const bool allow_cache = !REXCVAR_GET(sr_native_debug_buffers_always_dirty);
@@ -8778,8 +8793,8 @@ bool Renderer::CoopSplitMarker(uint8_t* base,uint32_t action,uint64_t frame,uint
   if(packet_sink_ || worker_stop_)return false;
   guest_base_=base;
   BeginCmd(Op::kCoopSplit);
-  cur_.packet_check=false; // D3D12-only executor command, no guest packet form.
-  cur_.u[0]=action;cur_.u[1]=generation;cur_.u64=frame;
+  cur_->packet_check=false; // D3D12-only executor command, no guest packet form.
+  cur_->u[0]=action;cur_->u[1]=generation;cur_->u64=frame;
   EndCmd(base);return true;
 }
 void Renderer::ExecCoopSplitMarker(uint32_t action,uint64_t frame,uint32_t generation) {
@@ -8879,29 +8894,40 @@ void Renderer::BeginCmd(Op op) {
     }
   }
   if (!batch_) batch_ = std::make_unique<WorkBatch>();
-  cur_ = WorkCmd{};
-  cur_.op = op;
-  cur_.command_serial = ++capture_serial_;
-  cur_.tiling_active = capture_tiling_active_;
-  cur_.packet_check = (!worker_stop_ && bool(packet_sink_)) || (REXCVAR_GET(sr_native_packet_check) && graphics::guest::IsCaptureFrame(
+  if (CommandInPlace()) {
+    // Made where it will stay: no temporary, no move of the ~0.7 KB command (35 references) at EndCmd.
+    if (cmd_in_batch_) *cur_ = WorkCmd{};  // an open command is reset, as before (every BeginCmd has its EndCmd)
+    else {batch_->cmds.emplace_back();cur_=&batch_->cmds.back();cmd_in_batch_=true;}
+  } else {
+    cur_ = &idle_cmd_;
+    *cur_ = WorkCmd{};
+  }
+  cur_->op = op;
+  cur_->command_serial = ++capture_serial_;
+  cur_->tiling_active = capture_tiling_active_;
+  cur_->packet_check = (!worker_stop_ && bool(packet_sink_)) || (REXCVAR_GET(sr_native_packet_check) && graphics::guest::IsCaptureFrame(
       front_frame_, uint32_t(std::max(1,REXCVAR_GET(sr_native_packet_check_every)))));
-  cur_.pass = g_guest_pass;
-  cur_.ui_tag = superman_returns::hud::CurrentTag();
-  cur_.range_first = uint32_t(batch_->ranges.size());
-  cur_.stream_first = uint32_t(batch_->streams.size());
+  cur_->pass = g_guest_pass;
+  cur_->ui_tag = superman_returns::hud::CurrentTag();
+  cur_->range_first = uint32_t(batch_->ranges.size());
+  cur_->stream_first = uint32_t(batch_->streams.size());
 }
 
 void Renderer::EndCmd(uint8_t* base) {
   DetailScope scope(capture_timings.fe_end_ns);
-  if(worker_stop_) return;
+  if(worker_stop_) {
+    // Not kept, as before: the command made in the batch is taken out again.
+    if(cmd_in_batch_) {batch_->cmds.pop_back();cmd_in_batch_=false;cur_=&idle_cmd_;}
+    return;
+  }
   checked_guest_reads.Reset();
   const auto capture_copies_before=capture_mirror_.copy_draws;
-  if (cur_.packet_check && cur_.ring_bytes) {
+  if (cur_->packet_check && cur_->ring_bytes) {
     const auto started=std::chrono::steady_clock::now();
     std::string capture_error;
     DetailScope pm4_scope(capture_timings.fe_pm4_ns);
     graphics::guest::Pm4CaptureProbe pm4_probe;
-    cur_.pm4_capture_ok = graphics::guest::CapturePm4Dependencies(*batch_, cur_,
+    cur_->pm4_capture_ok = graphics::guest::CapturePm4Dependencies(*batch_, *cur_,
         [base](uint32_t address, uint32_t length) {
           return ReadCommittedGuest(base,address,length);
         }, capture_error, &capture_mirror_, graphics::FrameTimeline::Detail() ? &pm4_probe : nullptr,
@@ -8915,13 +8941,13 @@ void Renderer::EndCmd(uint8_t* base) {
       stream_plan_counters.pm4_reads += pm4_probe.reads;
       stream_plan_counters.pm4_bytes += pm4_probe.bytes;
     }
-    if (!cur_.pm4_capture_ok)
+    if (!cur_->pm4_capture_ok)
       REXLOG_WARN("native PM4 capture: {}", capture_error);
     if (capture_mirror_check_) {
       // Verification: the full mirror parses the same command with the same reads (this thread, before the game
       // runs again), then everything the render thread may read must be equal.
       auto& full=*capture_mirror_check_;
-      full.ScanCopyUsing(batch_->bytes.data()+cur_.ring_offset,cur_.ring_bytes,
+      full.ScanCopyUsing(batch_->bytes.data()+cur_->ring_offset,cur_->ring_bytes,
           [base](uint32_t address,uint32_t length) {return ReadCommittedGuest(base,address,length);});
       const uint32_t* a=capture_mirror_.regs();
       const uint32_t* b=full.regs();
@@ -8942,33 +8968,34 @@ void Renderer::EndCmd(uint8_t* base) {
         ++front_mirror_check_stats.disagree_state;
     }
   }
-  if (REXCVAR_GET(sr_native_packet_check) && !cur_.packet_check && cur_.ring_bytes) {
+  if (REXCVAR_GET(sr_native_packet_check) && !cur_->packet_check && cur_->ring_bytes) {
     // Keep the same frontend parser current between sampled frames. Only a
     // selected diagnostic frame freezes referenced bytes for packet decoding.
-    capture_mirror_.ScanCopyUsing(batch_->bytes.data()+cur_.ring_offset,cur_.ring_bytes,
+    capture_mirror_.ScanCopyUsing(batch_->bytes.data()+cur_->ring_offset,cur_->ring_bytes,
         [base](uint32_t address,uint32_t length) {return ReadCommittedGuest(base,address,length);});
   }
-  if (cur_.packet_check && cur_.device &&
-      (cur_.op==Op::kDraw || cur_.op==Op::kDrawIndexed || cur_.op==Op::kDrawInline)) {
+  if (cur_->packet_check && cur_->device &&
+      (cur_->op==Op::kDraw || cur_->op==Op::kDrawIndexed || cur_->op==Op::kDrawInline)) {
     const auto started=std::chrono::steady_clock::now();
     DetailScope textures_scope(capture_timings.fe_textures_ns);
     CaptureTextures(base);
     capture_timings.textures_us+=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-started).count();
     textures_scope.Stop();
   }
-  if(cur_.op==Op::kResolve && cur_.packet_check) {
-    cur_.resolve_copy_draw=capture_mirror_.copy_draws!=capture_copies_before;
-    cur_.resolve_copy_dest_info=capture_mirror_.last_copy_dest_info;
+  if(cur_->op==Op::kResolve && cur_->packet_check) {
+    cur_->resolve_copy_draw=capture_mirror_.copy_draws!=capture_copies_before;
+    cur_->resolve_copy_dest_info=capture_mirror_.last_copy_dest_info;
   }
-  cur_.range_count = uint32_t(batch_->ranges.size()) - cur_.range_first;
-  cur_.stream_count = uint32_t(batch_->streams.size()) - cur_.stream_first;
-  if(cur_.op==Op::kBeginTiling) capture_tiling_active_=true;
-  if(cur_.op==Op::kEndTiling) capture_tiling_active_=false;
+  cur_->range_count = uint32_t(batch_->ranges.size()) - cur_->range_first;
+  cur_->stream_count = uint32_t(batch_->streams.size()) - cur_->stream_first;
+  if(cur_->op==Op::kBeginTiling) capture_tiling_active_=true;
+  if(cur_->op==Op::kEndTiling) capture_tiling_active_=false;
   // The completed command belongs to the batch. Avoid copying its texture and
   // shader references (and diagnostic strings) for every draw on both APIs.
   {
     DetailScope push_scope(capture_timings.fe_push_ns);
-    batch_->cmds.push_back(std::move(cur_));
+    if(!cmd_in_batch_) batch_->cmds.push_back(std::move(*cur_));
+    cmd_in_batch_=false;cur_=&idle_cmd_;
   }
   if(CpuProfiling()) front_cpu_timings.capture_ns+=uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-front_cpu_timings.capture_start).count());
   if (!worker_mode_) {
@@ -8991,7 +9018,7 @@ void Renderer::CaptureBytes(uint8_t* base, uint32_t address, uint32_t length) {
   if (!length) return;
   size_t offset = batch_->bytes.size();
   batch_->AppendGuestBytes(base + address, length);
-  if (batch_->ranges.size() > cur_.range_first) {
+  if (batch_->ranges.size() > cur_->range_first) {
     CaptureRange& last = batch_->ranges.back();
     if (uint64_t(last.address) + last.length == address &&
         size_t(last.offset) + last.length == offset) {
@@ -9005,23 +9032,23 @@ void Renderer::CaptureBytes(uint8_t* base, uint32_t address, uint32_t length) {
 void Renderer::CaptureTextures(uint8_t* base) {
   const bool replay_textures = TextureHashReplayEnabled();
   for (uint32_t slot=0;slot<32;++slot) {
-    if (!(cur_.texture_mask & (1u << slot))) {
+    if (!(cur_->texture_mask & (1u << slot))) {
       ++capture_timings.texture_slots_skipped;
       continue;
     }
     std::array<uint32_t,6> fetch{};
     const uint32_t first_reg=Pm4Mirror::kFetchConstantBase+slot*6;
     fetch[0]=capture_mirror_.written(first_reg) ? capture_mirror_.reg(first_reg)
-        : Load32(base,cur_.device+kDev.fetch_constants+slot*24);
+        : Load32(base,cur_->device+kDev.fetch_constants+slot*24);
     if(!IsTextureBound(fetch[0])) continue;
     for(uint32_t i=1;i<6;++i) {
       uint32_t reg=Pm4Mirror::kFetchConstantBase+slot*6+i;
       fetch[i]=capture_mirror_.written(reg) ? capture_mirror_.reg(reg)
-          : Load32(base,cur_.device+kDev.fetch_constants+slot*24+i*4);
+          : Load32(base,cur_->device+kDev.fetch_constants+slot*24+i*4);
     }
     const auto storage_fetch=graphics::guest::TextureStorageFetch(fetch,graphics::guest::TextureStorageReuseEnabled(graphics::guest::TextureStorageBackend::kVulkan));
     auto& entry=TextureSlotLookupCaching()?CapturedTexture(slot,storage_fetch):CapturedTextureEntryFor(storage_fetch);
-    if(!entry.snapshot && entry.failed_frame!=~0ull && front_frame_<entry.failed_frame+16) {cur_.texture_errors.emplace_back(slot,entry.failure);continue;}
+    if(!entry.snapshot && entry.failed_frame!=~0ull && front_frame_<entry.failed_frame+16) {cur_->texture_errors.emplace_back(slot,entry.failure);continue;}
     bool dirty=!entry.snapshot;
     bool notified=false;
     if(dirty) ++capture_timings.new_entries;
@@ -9060,7 +9087,7 @@ void Renderer::CaptureTextures(uint8_t* base) {
       std::vector<graphics::guest::TextureRange> ranges;
       if(!graphics::guest::DescribeTextureRanges(fetch,ranges,error)) {
         entry.failed_frame=front_frame_;entry.failure=error;
-        cur_.texture_errors.emplace_back(slot,std::move(error));
+        cur_->texture_errors.emplace_back(slot,std::move(error));
         continue;
       }
       uint64_t hash=0xcbf29ce484222325ull;
@@ -9084,7 +9111,7 @@ void Renderer::CaptureTextures(uint8_t* base) {
       }
       if(!error.empty()) {
         if (probe) ++texture_source_probe.unreadable;
-        entry.failed_frame=front_frame_;entry.failure=error;cur_.texture_errors.emplace_back(slot,std::move(error));continue;
+        entry.failed_frame=front_frame_;entry.failure=error;cur_->texture_errors.emplace_back(slot,std::move(error));continue;
       }
       if (probe) MeasureTextureSource(ranges,
           [base](uint32_t address, uint32_t length) { return GuestSource(base, 0xa0000000u + address, length); },
@@ -9111,12 +9138,12 @@ void Renderer::CaptureTextures(uint8_t* base) {
       if(!unchanged) ++capture_timings.changed;
       if(!unchanged) {
         const auto started=std::chrono::steady_clock::now();
-        if(!graphics::guest::CaptureTexture(fetch,cur_.command_serial,
+        if(!graphics::guest::CaptureTexture(fetch,cur_->command_serial,
             [base](uint32_t address,uint32_t length){
               return ReadCommittedGuest(base,address,length);
             },entry.snapshot,error)) {
           entry.failed_frame=front_frame_;entry.failure=error;
-          cur_.texture_errors.emplace_back(slot,std::move(error));
+          cur_->texture_errors.emplace_back(slot,std::move(error));
           continue;
         }
         // Hash exactly the owned bytes, rather than a preceding live read.
@@ -9132,7 +9159,7 @@ void Renderer::CaptureTextures(uint8_t* base) {
     }
     if (packet_sink_ && entry.snapshot && replay_textures)
       MaybeReplayTextureHash(fetch, front_frame_, "vulkan", entry.snapshot);
-    cur_.textures[slot]=entry.snapshot;
+    cur_->textures[slot]=entry.snapshot;
   }
   // Commands retain ownership even when the frontend cache is pruned.
   if(CapturedTextureCount()>2048) {
@@ -9147,8 +9174,8 @@ void Renderer::CaptureTextures(uint8_t* base) {
 // they point to.
 void Renderer::CaptureDevice(uint8_t* base, uint32_t dev) {
   DetailScope scope(capture_timings.fe_device_ns);
-  cur_.device = dev;
-  if (cur_.packet_check) {
+  cur_->device = dev;
+  if (cur_->packet_check) {
     CaptureBytes(base, dev + kDev.fetch_constants, 32 * 24);
     CaptureBytes(base, dev + kDev.vs_bools, kDev.register_shadow-kDev.vs_bools);
     for (const auto& range : profile::kRegisterShadow)
@@ -9157,17 +9184,17 @@ void Renderer::CaptureDevice(uint8_t* base, uint32_t dev) {
     {
       DetailScope shader_scope(capture_timings.fd_shaders_ns);
       if (ShaderLookupOnce()) {
-        CaptureGuestShaders(base, vs, ps, cur_.vertex_shader, cur_.pixel_shader);
+        CaptureGuestShaders(base, vs, ps, cur_->vertex_shader, cur_->pixel_shader);
       } else {
         TryRegisterInlineShaders(base, vs, ps);
-        cur_.vertex_shader = CaptureGuestShader(vs);
-        cur_.pixel_shader = CaptureGuestShader(ps);
+        cur_->vertex_shader = CaptureGuestShader(vs);
+        cur_->pixel_shader = CaptureGuestShader(ps);
       }
       // Bind identity, known/absent status and usage must belong to the same
       // snapshot; never re-read the live shader slots at EndCmd.
-      cur_.texture_mask = graphics::guest::TextureMaskForShaders(
-          cur_.vertex_shader.get(), cur_.pixel_shader.get(),
-          (!vs || cur_.vertex_shader) && (!ps || cur_.pixel_shader),
+      cur_->texture_mask = graphics::guest::TextureMaskForShaders(
+          cur_->vertex_shader.get(), cur_->pixel_shader.get(),
+          (!vs || cur_->vertex_shader) && (!ps || cur_->pixel_shader),
           packet_sink_ && TextureUsageFiltering());
     }
   }
@@ -9196,10 +9223,10 @@ void Renderer::CaptureRing(uint8_t* base, uint32_t dev) {
   uint32_t current = Load32(base, dev + kDev.ring_write) + 4;
   if (ring_last_ && current >= ring_last_ && current - ring_last_ <= (1u << 20)) {
     uint32_t n = current - ring_last_;
-    if (!cur_.ring_bytes) cur_.ring_offset = uint32_t(batch_->bytes.size());
-    if (cur_.ring_offset + cur_.ring_bytes == batch_->bytes.size()) {
+    if (!cur_->ring_bytes) cur_->ring_offset = uint32_t(batch_->bytes.size());
+    if (cur_->ring_offset + cur_->ring_bytes == batch_->bytes.size()) {
       batch_->AppendGuestBytes(base + ring_last_, n);
-      cur_.ring_bytes += n;
+      cur_->ring_bytes += n;
     }
   } else if (ring_last_) {
     ++ring_resyncs_;
@@ -9630,23 +9657,23 @@ void Renderer::DrawVertices(uint8_t* base, uint32_t prim, uint32_t start_vertex,
     CaptureRing(base, dev);
     CaptureDevice(base, dev);
     CaptureBytes(base, data, vertex_count * stride);
-    cur_.u[0] = prim;
-    cur_.u[1] = data;
-    cur_.u[2] = vertex_count;
-    cur_.u[3] = stride;
+    cur_->u[0] = prim;
+    cur_->u[1] = data;
+    cur_->u[2] = vertex_count;
+    cur_->u[3] = stride;
     EndCmd(base);
     return;
   }
   BeginCmd(Op::kDraw);
   CaptureRing(base, dev);
   CaptureDevice(base, dev);
-  cur_.u[0] = prim;
-  cur_.u[1] = start_vertex;
-  cur_.u[2] = vertex_count;
+  cur_->u[0] = prim;
+  cur_->u[1] = start_vertex;
+  cur_->u[2] = vertex_count;
   VertexRange draw_range;
   draw_range.first = start_vertex;
   draw_range.end = start_vertex + vertex_count;
-  cur_.streams_ok = PlanStreams(base, dev, Load32(base, dev + kDevVertexDecl), &draw_range);
+  cur_->streams_ok = PlanStreams(base, dev, Load32(base, dev + kDevVertexDecl), &draw_range);
   EndCmd(base);
 }
 
@@ -9668,10 +9695,10 @@ void Renderer::DrawIndexedVertices(uint8_t* base, uint32_t prim, int32_t base_ve
   BeginCmd(Op::kDrawIndexed);
   CaptureRing(base, dev);
   CaptureDevice(base, dev);
-  cur_.u[0] = prim;
-  cur_.u[1] = uint32_t(base_vertex);
-  cur_.u[2] = start_index;
-  cur_.u[3] = index_count;
+  cur_->u[0] = prim;
+  cur_->u[1] = uint32_t(base_vertex);
+  cur_->u[2] = start_index;
+  cur_->u[3] = index_count;
   // Vertex range referenced by the indices, scanned only if a dynamic vertex
   // buffer of this draw is dirty.
   DetailScope index_scope(capture_timings.fe_index_ns);
@@ -9728,35 +9755,35 @@ void Renderer::DrawIndexedVertices(uint8_t* base, uint32_t prim, int32_t base_ve
     const bool cached_dirty = cached_fields_match && RefreshTrackedBuffer(*sc.tracked);
     bool ok = false;
     if (cached_fields_match && !cached_dirty) {
-      cur_.index = {};
-      cur_.index.key = sc.key;
-      cur_.index.address = address;
-      cur_.index.size = size;
-      cur_.index.format = ib_format;
-      cur_.index.reset_index = reset_index;
-      cur_.index.action = 0;
+      cur_->index = {};
+      cur_->index.key = sc.key;
+      cur_->index.address = address;
+      cur_->index.size = size;
+      cur_->index.format = ib_format;
+      cur_->index.reset_index = reset_index;
+      cur_->index.action = 0;
       ok = true;
     } else {
-      cur_.index = PlanBuffer(base, address, size, 0, 0, ib_format, 0, start_index * isize,
+      cur_->index = PlanBuffer(base, address, size, 0, 0, ib_format, 0, start_index * isize,
                               (start_index + index_count) * isize, ok, reset_index,
                               nullptr, 0,
                               cached_fields_match ? sc.tracked : nullptr, sc.key);
       if (ok) {
         if (!cached_fields_match) front_stream_cache_next_[16][set] ^= 1;
-        auto it = tracked_.find(cur_.index.key);
+        auto it = tracked_.find(cur_->index.key);
         sc.address = address;
         sc.size = size;
         sc.decl = reset_index;
         sc.stride = 0;
         sc.format = ib_format;
         sc.phase = 0;
-        sc.key = cur_.index.key;
+        sc.key = cur_->index.key;
         sc.tracked = it != tracked_.end() ? &it->second : nullptr;
       }
     }
-    cur_.has_index = ok;
-    cur_.index32 = index32;
-    cur_.index_size = size;
+    cur_->has_index = ok;
+    cur_->index32 = index32;
+    cur_->index_size = size;
     if (prim == uint32_t(xenos::PrimitiveType::kQuadList) && ok &&
         uint64_t(start_index + index_count) * isize <= size) {
       // Quads have no host topology: every group of 4 indices (a b c d) becomes
@@ -9768,17 +9795,17 @@ void Renderer::DrawIndexedVertices(uint8_t* base, uint32_t prim, int32_t base_ve
       std::string error;
       if (!graphics::guest::NormalizeIndices({idx,size},start_index,index_count,
             {index32,endian,UINT32_MAX},graphics::guest::Primitive::kQuads,tris,error)) {
-        cur_.has_index = false;
+        cur_->has_index = false;
         REXLOG_WARN("native: quad normalization failed: {}",error);
       }
-      cur_.u[4] = uint32_t(batch_->bytes.size());
-      cur_.u[5] = uint32_t(tris.size());
+      cur_->u[4] = uint32_t(batch_->bytes.size());
+      cur_->u[5] = uint32_t(tris.size());
       batch_->bytes.insert(batch_->bytes.end(), reinterpret_cast<const uint8_t*>(tris.data()),
                            reinterpret_cast<const uint8_t*>(tris.data()) + tris.size() * 4);
     }
   }
   index_scope.Stop();
-  cur_.streams_ok = PlanStreams(base, dev, Load32(base, dev + kDevVertexDecl), &draw_range);
+  cur_->streams_ok = PlanStreams(base, dev, Load32(base, dev + kDevVertexDecl), &draw_range);
   EndCmd(base);
 }
 
@@ -9795,10 +9822,10 @@ void Renderer::DrawInlineVertices(uint8_t* base, uint32_t prim, uint32_t data,
   CaptureRing(base, dev);
   CaptureDevice(base, dev);
   if (data && stride) CaptureBytes(base, data, vertex_count * stride);
-  cur_.u[0] = prim;
-  cur_.u[1] = data;
-  cur_.u[2] = vertex_count;
-  cur_.u[3] = stride;
+  cur_->u[0] = prim;
+  cur_->u[1] = data;
+  cur_->u[2] = vertex_count;
+  cur_->u[3] = stride;
   EndCmd(base);
 }
 
@@ -9819,15 +9846,15 @@ void Renderer::Resolve(uint8_t* base, uint32_t flags, uint32_t src_rect, uint32_
   if (dest_point) CaptureBytes(base, dest_point, 8);
   if (dest_texture) CaptureBytes(base, dest_texture, 0x40);
   if (clear_color) CaptureBytes(base, clear_color, 16);
-  cur_.u[0] = flags;
-  cur_.u[1] = src_rect;
-  cur_.u[2] = dest_texture;
-  cur_.u[3] = dest_point;
-  cur_.u[4] = clear_color;
-  cur_.u[5] = clear_stencil;
-  cur_.u[6] = level;
-  cur_.u[7] = slice;
-  cur_.f = clear_z;
+  cur_->u[0] = flags;
+  cur_->u[1] = src_rect;
+  cur_->u[2] = dest_texture;
+  cur_->u[3] = dest_point;
+  cur_->u[4] = clear_color;
+  cur_->u[5] = clear_stencil;
+  cur_->u[6] = level;
+  cur_->u[7] = slice;
+  cur_->f = clear_z;
   EndCmd(base);
 }
 
@@ -9845,11 +9872,11 @@ void Renderer::BeginTiling(uint8_t* base, uint32_t count, uint32_t rects, uint32
   }
   if (rects && count) CaptureBytes(base, rects, 16 * std::min(count, 64u));
   if (clear_color) CaptureBytes(base, clear_color, 16);
-  cur_.u[0] = count;
-  cur_.u[1] = rects;
-  cur_.u[2] = clear_color;
-  cur_.u[3] = clear_stencil;
-  cur_.f = clear_z;
+  cur_->u[0] = count;
+  cur_->u[1] = rects;
+  cur_->u[2] = clear_color;
+  cur_->u[3] = clear_stencil;
+  cur_->f = clear_z;
   EndCmd(base);
 }
 
@@ -9865,12 +9892,12 @@ void Renderer::Clear(uint8_t* base, uint32_t count, uint32_t rects, uint32_t fla
   CaptureRing(base, dev);
   CaptureDevice(base, dev);
   if (rects && count) CaptureBytes(base, rects, 16 * std::min(count, 64u));
-  cur_.u[0] = rects ? std::min(count, 64u) : 0;
-  cur_.u[1] = rects;
-  cur_.u[2] = flags;
-  std::memcpy(&cur_.u[3], color, 4 * sizeof(float));
-  cur_.u[7] = stencil;
-  cur_.f = z;
+  cur_->u[0] = rects ? std::min(count, 64u) : 0;
+  cur_->u[1] = rects;
+  cur_->u[2] = flags;
+  std::memcpy(&cur_->u[3], color, 4 * sizeof(float));
+  cur_->u[7] = stencil;
+  cur_->f = z;
   EndCmd(base);
 }
 
@@ -9948,7 +9975,7 @@ void Renderer::OnPassEnd(int pass) {
   std::lock_guard<std::mutex> lock(front_mutex_);
   if (!guest_base_) return;
   BeginCmd(Op::kPassEnd);
-  cur_.u[0] = uint32_t(pass);
+  cur_->u[0] = uint32_t(pass);
   EndCmd(guest_base_);
 }
 
@@ -9974,13 +10001,13 @@ void Renderer::OnSwap(uint8_t* base, uint32_t front_buffer_texture, uint64_t swa
   BeginCmd(Op::kSwap);
   CaptureRing(base, GuestDevice(base));
   if (front_buffer_texture) CaptureBytes(base, front_buffer_texture, 0x40);
-  cur_.u[0] = front_buffer_texture;
-  cur_.u64 = swap_number;
+  cur_->u[0] = front_buffer_texture;
+  cur_->u64 = swap_number;
   if(packet_sink_ && !worker_stop_) {
     auto gamma=std::make_shared<std::array<uint32_t,256>>();
     bool available=GuestGammaRamp256(gamma->data());
-    cur_.gamma_enabled=available && REXCVAR_GET(sr_native_gamma_ramp) && std::any_of(gamma->begin(),gamma->end(),[](uint32_t entry){return entry!=0;});
-    cur_.gamma=std::move(gamma);
+    cur_->gamma_enabled=available && REXCVAR_GET(sr_native_gamma_ramp) && std::any_of(gamma->begin(),gamma->end(),[](uint32_t entry){return entry!=0;});
+    cur_->gamma=std::move(gamma);
   }
   EndCmd(base);
   if(packet_sink_ && (capture_timings.pm4_us+capture_timings.textures_us>100000 || front_frame_%120==0))

@@ -280,7 +280,11 @@ class Renderer : public NativeFrontend {
   uint64_t timeline_game_exit_ns_ = 0;
   uint64_t timeline_worker_begin_ns_ = 0, timeline_worker_exec_ns_ = 0, timeline_worker_blocked_ns_ = 0;
   std::unique_ptr<WorkBatch> batch_;
-  WorkCmd cur_;
+  // The command being captured. SR_NATIVE_COMMAND_IN_PLACE (Linux default on): it is made directly in the batch
+  // (cur_ points at the batch's last command from BeginCmd to EndCmd), not in idle_cmd_ and moved in at EndCmd.
+  WorkCmd idle_cmd_;
+  WorkCmd* cur_ = &idle_cmd_;
+  bool cmd_in_batch_ = false;
   uint8_t* guest_base_ = nullptr;
   uint64_t exec_copies_before_ = 0;
   std::atomic<uint64_t> front_invalidations_{0}, front_invalidated_bytes_{0};
