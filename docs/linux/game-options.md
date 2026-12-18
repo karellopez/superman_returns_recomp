@@ -32,7 +32,11 @@ Design note: [title benchmark design](../upstream-notes/superpowers/specs/2026-1
 - `--vsync=true|false` (on Linux also in the in-game settings; default on). Before the in-game settings the Linux
   build did not know this option and always presented without VSync.
 - Above 30 FPS only the drawing is faster; the game world keeps its own 30 updates a second, and game time follows
-  the clock ([FPS unlock note, English](../upstream-notes/xenia-canary-fps-unlock-2026-10-27.en.md)).
+  the clock ([FPS unlock note, English](../upstream-notes/xenia-canary-fps-unlock-2026-10-27.en.md)). The game
+  itself draws the pictures in between by blending the last two world updates (the camera, objects, skeletons).
+- `SR_MOTION_SMOOTHING=1` (environment variable, off by default): a steadier clock for that blend, so moving things
+  advance evenly from picture to picture and the picture is about 40-50 ms more recent
+  ([motion-smoothing.md](motion-smoothing.md)).
 - `--sr_native_guest_sim_scheduler=true` (off by default, an experiment of the original project): the world also
   updates faster. Not validated in play: animation, physics, cutscene timing or timers may run wrong.
 

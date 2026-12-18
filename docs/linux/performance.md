@@ -574,8 +574,10 @@ In order, each change with its own switch and measured on and off:
    still holds the pictures as much as the render thread), in the replay worker the copies. The GPU then needs a higher clock or render scale 75 % with AMD
    FSR 1 for 60.
 3. The game's own render code is about 15-16 ms a picture in the street: a real 60 is just possible, a real 90 is
-   not. For 90 on screen: in-between pictures made by the renderer (the last recorded frame drawn again with an
-   interpolated camera), with the game's world kept at its own 30 steps, and even frame pacing on the 90 Hz screen.
+   not. The pictures between the world's 30 steps are already blended by the game itself (the camera, objects and
+   skeletons between the last two steps); `SR_MOTION_SMOOTHING=1` makes that blend even and about 40-50 ms more recent
+   ([motion-smoothing.md](motion-smoothing.md)). Left for 90 on screen: more pictures per second (the CPU and GPU
+   costs above) and even frame pacing on the 90 Hz screen.
 
 ## Other plans (not done)
 

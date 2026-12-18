@@ -213,6 +213,7 @@ Linux-specific fixes of this fork are described in the [docs/linux/](docs/linux/
 | [docs/linux/antialiasing.md](docs/linux/antialiasing.md) | FXAA, MSAA and supersampling: what the game asks for, how MSAA works, pictures and cost |
 | [docs/linux/audio.md](docs/linux/audio.md) | the paced sound output and the test switches |
 | [docs/linux/performance.md](docs/linux/performance.md) | what was measured on the Deck, and the plan toward 90 FPS |
+| [docs/linux/motion-smoothing.md](docs/linux/motion-smoothing.md) | the pictures between the world's 30 steps: what the game blends, the motion smoothing switch, limits |
 | [docs/linux/troubleshooting.md](docs/linux/troubleshooting.md) | logs, fallbacks, common problems |
 | [docs/linux/game-options.md](docs/linux/game-options.md) | benchmark, costumes, texture dump and replace, keyboard, other options |
 | [docs/upstream-notes/](docs/upstream-notes/README.md) | the original author's research notes (mostly Portuguese) with an English index |
