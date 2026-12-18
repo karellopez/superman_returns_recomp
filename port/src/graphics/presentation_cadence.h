@@ -43,12 +43,24 @@ struct DisplayCadence {
   bool allows_tearing = false;
 };
 
+#if !defined(_WIN32)
+namespace linux_settings {
+// Defined by the game (linux_settings.cpp); weak so that tools built without it still link (60 Hz there).
+__attribute__((weak)) uint32_t LastDisplayRefreshHz();
+}
+#endif
+
 inline uint32_t QueryHostDisplayRefreshRate() {
 #if defined(_WIN32)
   DEVMODEW dm{};
   dm.dmSize = sizeof(dm);
   if (EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &dm) && dm.dmDisplayFrequency >= 24) {
     return (std::clamp)(uint32_t(dm.dmDisplayFrequency), 24u, 1000u);
+  }
+#else
+  // Linux: the screen's mode as SDL reports it (the presenter reads it on the UI thread); 60 until it is known.
+  if (&linux_settings::LastDisplayRefreshHz != nullptr) {
+    if (const uint32_t hz = linux_settings::LastDisplayRefreshHz(); hz >= 24) return (std::min)(hz, 1000u);
   }
 #endif
   return 60u;

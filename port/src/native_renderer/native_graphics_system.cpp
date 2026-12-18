@@ -520,6 +520,7 @@ void D3D12NativeGraphicsSystem::VsyncThreadMain() {
   uint64_t interval = std::max(uint64_t(1), freq / cadence.hz);
   VblankPacer pacer(rex::chrono::Clock::QueryGuestTickCount(), interval);
 #if !defined(_WIN32)
+  uint32_t logged_display_hz = display_cadence.display_hz;
   // SR_VBLANK_PRECISE_SLEEP=0: the yield loop of the last 2 ms before each vblank, as before.
   const bool vblank_precise_sleep = [] {
     const char* value = std::getenv("SR_VBLANK_PRECISE_SLEEP");
@@ -533,6 +534,17 @@ void D3D12NativeGraphicsSystem::VsyncThreadMain() {
     const bool selected_vsync=rex::cvar::Query<bool>("vsync");
     const auto selected=SelectNativeVblankCadence(selected_fps,selected_vsync,
         REXCVAR_GET(sr_native_unlocked_vblank_hz));
+#if !defined(_WIN32)
+    // Linux: the screen's refresh rate becomes known once the presenter has asked SDL for it: log the cadence against
+    // the real rate then (before, this log always said 60 Hz on Linux). The query is one atomic read here.
+    const uint32_t display_hz_now=superman_returns::graphics::QueryHostDisplayRefreshRate();
+    if(display_hz_now!=logged_display_hz) {
+      logged_display_hz=display_hz_now;
+      const auto disp=superman_returns::graphics::EvaluateDisplayCadence(fps,display_hz_now);
+      REXLOG_INFO("native graphics: screen refresh display_hz={} target={} cadence={} ratio={:.2f}",disp.display_hz,fps,
+          superman_returns::graphics::CadenceModeToString(disp.mode),disp.ratio);
+    }
+#endif
     if(selected.hz!=cadence.hz || selected.unlocked!=cadence.unlocked) {
       cadence=selected;fps=selected_fps;vsync=selected_vsync;
       interval=std::max(uint64_t(1),freq/cadence.hz);

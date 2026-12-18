@@ -32,6 +32,13 @@ bool Change(int row, int value);
 // The settings screen was opened (true) or closed.
 void NoteScreenOpen(bool open);
 
+// The screen's refresh rate as a fraction numerator/denominator Hz (SDL's current mode of the primary display; under
+// gamescope the mode Xwayland made for the screen, e.g. 89.887 Hz for 90). Call on the UI thread (SDL video); false =
+// not known.
+bool QueryDisplayRefresh(uint32_t& numerator, uint32_t& denominator);
+// The last refresh rate QueryDisplayRefresh found, rounded to whole Hz; 0 = not known yet. Any thread.
+uint32_t LastDisplayRefreshHz();
+
 // The overlay dialog (FPS counter, the note under the settings screen); owned by the app.
 rex::ui::ImGuiDialog* InstallOverlay(rex::ui::ImGuiDrawer* drawer);
 

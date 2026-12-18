@@ -535,6 +535,30 @@ bool Change(int row, int value) {
 void NoteScreenOpen(bool open) { S().screen_open.store(open); }
 
 namespace {
+std::atomic<uint32_t> last_refresh_hz{0};
+}  // namespace
+
+bool QueryDisplayRefresh(uint32_t& numerator, uint32_t& denominator) {
+  const SDL_DisplayID display = SDL_GetPrimaryDisplay();
+  const SDL_DisplayMode* mode = display ? SDL_GetCurrentDisplayMode(display) : nullptr;
+  if (!mode) return false;
+  if (mode->refresh_rate_numerator > 0 && mode->refresh_rate_denominator > 0) {
+    numerator = uint32_t(mode->refresh_rate_numerator);
+    denominator = uint32_t(mode->refresh_rate_denominator);
+  } else if (mode->refresh_rate >= 1.0f) {
+    numerator = uint32_t(mode->refresh_rate * 1000.0f + 0.5f);
+    denominator = 1000;
+  } else {
+    return false;
+  }
+  if (numerator < 24 * denominator || numerator > 1000 * denominator) return false;
+  last_refresh_hz.store((numerator + denominator / 2) / denominator, std::memory_order_relaxed);
+  return true;
+}
+
+uint32_t LastDisplayRefreshHz() { return last_refresh_hz.load(std::memory_order_relaxed); }
+
+namespace {
 // FPS counter (top left) and, under the settings screen, the note on the rows marked '*'.
 class Overlay final : public rex::ui::ImGuiDialog {
  public:

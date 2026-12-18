@@ -427,7 +427,7 @@ protected:
     // while this existing presenter thread waits. No GPU lock is held here.
     const uint32_t consumed_fps=ParsePresentationTarget(rex::cvar::GetFlagByName("sr_native_fps_limit"));
     const auto graphics_request=SharedGraphicsOptions()->Snapshot();
-    timing_.Wait(consumed_fps);
+    WaitForPresentSlot(consumed_fps);
     if(!consumed_fps && RepeatLimitHz() && last_present_time_.time_since_epoch().count())
       WaitForNewOutputOrRepeatSlot(std::chrono::nanoseconds(1000000000ull/RepeatLimitHz()));
     uint32_t index;GuestOutputProperties properties{};auto consumer=ConsumeGuestOutput(index,&properties,nullptr);Mailbox source;if(index!=UINT32_MAX) source=mailbox_[index];consumer.unlock();
@@ -513,6 +513,40 @@ protected:
     Report(e);return e.result==VK_ERROR_DEVICE_LOST?PaintResult::kGpuLostResponsible:PaintResult::kNotPresented;
   }
 private:
+  // The presenter's own pace: one present per 1/limit s (steady clock). With VSync on (FIFO), a limit that divides the
+  // screen's refresh rate keeps every picture on screen for the same number of refreshes: 30 = 3 and 45 = 2 on the
+  // Deck's 90 Hz screen. Linux: the screen's rate (SDL's current mode, read every 2 s on this UI thread) goes to the
+  // log with the refreshes per picture, and a limit that does not divide it (60 on 90 Hz) is named there. The rate
+  // X11 reports under gamescope is the CVT mode Xwayland made for the screen (89.887 for 90 Hz), not the exact rate,
+  // so the pace itself stays on the limit's whole number.
+  void WaitForPresentSlot(uint32_t fps) {
+#if !defined(_WIN32)
+    const auto now=std::chrono::steady_clock::now();
+    if(fps && now>=next_refresh_query_) {
+      next_refresh_query_=now+std::chrono::seconds(2);
+      uint32_t numerator=0,denominator=0;
+      if(linux_settings::QueryDisplayRefresh(numerator,denominator)) {
+        const uint32_t hz=(numerator+denominator/2)/denominator;
+        if(hz!=logged_hz_ || fps!=logged_fps_ || host_->config.vsync!=logged_vsync_) {
+          logged_hz_=hz;logged_fps_=fps;logged_vsync_=host_->config.vsync;
+          const double refresh=double(numerator)/double(denominator);
+          if(hz%fps==0)
+            REXLOG_INFO("native Vulkan: screen {} Hz (mode {:.3f} Hz), limit {}, VSync {}: {} refresh(es) per picture",
+                        hz,refresh,fps,host_->config.vsync?"on":"off",hz/fps);
+          else
+            REXLOG_INFO("native Vulkan: screen {} Hz (mode {:.3f} Hz), limit {}, VSync {}: not a whole number of refreshes "
+                        "per picture, pictures stay on screen for {} or {} refreshes",hz,refresh,fps,
+                        host_->config.vsync?"on":"off",hz/fps,hz/fps+1);
+        }
+      }
+    }
+#endif
+    timing_.Wait(fps);
+  }
+#if !defined(_WIN32)
+  std::chrono::steady_clock::time_point next_refresh_query_{};
+  uint32_t logged_hz_=0,logged_fps_=0;bool logged_vsync_=false;
+#endif
   // Returns when a picture newer than the last presented one is in the mailbox, an
   // original is pending (frame generation), or `period` has passed since the last present.
   void WaitForNewOutputOrRepeatSlot(std::chrono::nanoseconds period) {
