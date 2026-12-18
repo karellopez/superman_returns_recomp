@@ -28,6 +28,9 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <vector>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -112,7 +115,28 @@ std::span<const uint8_t> EmbeddedPipelineSeed() {
   const auto size=SizeofResource(module,resource);
   return data?std::span<const uint8_t>(data,size):std::span<const uint8_t>{};
 #else
-  return {};
+  // Linux: an optional description file next to the program, superman_returns_vulkan.pipelines (the same format as
+  // shader_cache/vulkan/driver.cache.descriptions; made on the player's machine from a play folder's cache, never
+  // shipped in the source). It is merged into the local descriptions at start, so a new program, an emptied cache
+  // folder or a driver update still prepares every known pipeline before the title. SR_VULKAN_PIPELINE_SEED_FILE=0
+  // ignores the file.
+  static const std::vector<uint8_t> bytes=[] {
+    std::vector<uint8_t> out;
+    const char* use=std::getenv("SR_VULKAN_PIPELINE_SEED_FILE");
+    if(use && use[0]=='0') return out;
+    std::error_code ec;
+    const auto path=std::filesystem::read_symlink("/proc/self/exe",ec).parent_path()/"superman_returns_vulkan.pipelines";
+    if(ec) return out;
+    std::ifstream file(path,std::ios::binary|std::ios::ate);
+    if(!file) return out;
+    const auto size=file.tellg();
+    if(size<=0 || size>64*1024*1024) return out;
+    out.resize(size_t(size));file.seekg(0);
+    if(!file.read(reinterpret_cast<char*>(out.data()),std::streamsize(out.size()))) out.clear();
+    REXLOG_INFO("native Vulkan: pipeline descriptions next to the program: {} ({} bytes)",path.string(),out.size());
+    return out;
+  }();
+  return bytes;
 #endif
 }
 struct HostTexture {
