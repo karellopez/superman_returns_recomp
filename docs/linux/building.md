@@ -51,6 +51,17 @@ manifest or in `port/src/`). The CMake build also runs this step by itself when 
 `port/generated/default/codegen.d`, for example the manifest) has changed since the last code generation
 (`port/generated/rexglue.cmake`).
 
+### The count register as a local variable (`ctr_as_local`, optional)
+
+The manifest's `ctr_as_local` (default `false`) makes the code generator keep the PowerPC count register (loop
+counters, indirect calls) in a C++ local variable of each function that uses it instead of the shared context
+structure. The generated code is otherwise the same: compared function by function, all 33,229 game functions are
+identical once only the local `ctr` is written back as `ctx.ctr`, no function can read it before writing it, and no
+code reads `ctx.ctr` any more. To try it, set `ctr_as_local = true` in `port/superman_returns_manifest.toml` and
+build: the build regenerates the code (about 2.5 minutes) and recompiles all of it. Keep a copy of the old
+`generated/default` folder if you want to switch back without waiting. What it changed on the Deck:
+[performance.md](performance.md#the-count-register-option-ctr_as_local).
+
 ## 4. Configure and build
 
 ```bash

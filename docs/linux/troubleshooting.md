@@ -157,6 +157,9 @@ comparisons).
 | `SR_VULKAN_HOLD_BUFFER=0` | an unchanged buffer is fetched as a pointer copy for every draw (the old way) |
 | `SR_VULKAN_WAIT_SHADERS_SET=0` | a frame's shaders are collected with a linear search (the old way) |
 | `SR_NATIVE_SINK_POLICY_ONCE=0` | the replay worker reads the packet failure policy from the environment for every packet (the old way) |
+| `SR_NATIVE_PM4_FRONT_FETCH_ONLY=<n>` | the render thread's PM4 mirror: `1` (default) skips the float constants, which only the replay worker's own mirror needs; `0` the full mirror (the old way); `2` a full mirror next to it, every command compared (log line "native PM4 front mirror") ([performance.md](performance.md#the-render-thread-part-3-december-2026)) |
+| `SR_NATIVE_TEXTURE_LOOKUP_CACHE=<n>` | `1` (default) a cache of 1,024 lines (fetch words -> entry) in front of the map of captured textures; `0` the map for every slot whose texture changed (the old way); `2` every hit is compared with the map (log line "native texture lookup cache") |
+| `SR_NATIVE_COMMAND_IN_PLACE=0` | each captured command is filled in a member and moved into the batch at its end (the old way; default: it is made in the batch) |
 | `SR_VULKAN_SHADER_RESULT_REUSE=0` | always go through the shader script, even for a cached result |
 | `SR_BENCH_INPUT=<file>` | a test pad inside the game that reads button and stick commands from a file every 100 ms (for automated runs) |
 

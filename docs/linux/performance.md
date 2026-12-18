@@ -542,6 +542,76 @@ scene, two in the street without a limit; FPS and the render thread's CPU time p
   changes results (ordinary numbers where a multiply and an add are fused; the sign of NaN results where a negation
   is folded into the fused instruction), so `-mno-fma` is part of the CPU target.
 
+## The render thread, part 3 (December 2026)
+
+Where the render thread's time went before these changes (street at the 30 limit, flying; the capture's detail rows
+on, which add clock reads, and a profile of the render thread): about 31 ms of CPU per picture, of which the capture
+hooks about 14 ms and the game's own render code (the recompiled code and the native rewrites of its hottest
+functions) the rest. Of the capture: the end of each command 6.1 ms (the PM4 packets and the memory they reference
+2.0 ms, the texture slots 2.7 ms, moving the command into the batch 0.5 ms), the vertex streams 3.6 ms (the buffer
+checks 2.2 ms, of which 1.6 ms hashing: about 2,200 small buffers, 8 MB a frame, re-checked once a frame), the device
+state 2.0 ms, the rest about 2.5 ms.
+
+Why the big parts stay on the render thread: the buffer and texture hashes are the safety net for writes the page
+watch cannot see, and their answer decides at the draw whether the draw gets new bytes. Done later on another thread
+they would read the memory at a later moment, and a write in between would change what is drawn. The copies of the
+device state, the command ring and the memory the PM4 packets reference must happen at the draw for the same reason:
+the game reuses all of it right after the draw call. (On Windows the runtime's write-tracking proofs replace most of
+the buffer hashes; that runtime interface does not exist in the Linux runtime.) What could leave the render thread is
+work whose result only the replay worker needs, and bookkeeping that can give the same result with less work. Three
+changes, each with its own switch (on by default on Linux, `=0` = the behaviour before; the Windows build keeps the
+old path unless a switch asks for the new one):
+
+| Switch | What it does |
+| --- | --- |
+| `SR_NATIVE_PM4_FRONT_FETCH_ONLY` | The render thread rebuilt the whole GPU register state from the game's PM4 packets in its own mirror but reads only the texture fetch constants and the resolve copy state from it; the replay worker rebuilds the whole state itself, float constants included, from the same captured bytes. The render thread's mirror now skips the two banks of float constants (2 x 1,024 registers written per draw): the same packets are parsed, the same memory is captured, every other register is the same. `2` = verification: a second, full mirror next to it, every command compared (log line "native PM4 front mirror"). |
+| `SR_NATIVE_TEXTURE_LOOKUP_CACHE` | A bound texture slot whose fetch words differ from that slot's previous draw looked its entry up in the map of captured textures. A direct-mapped cache of 1,024 lines (fetch words -> entry) now sits in front of the map; the map only loses entries in its pruning, which empties the cache first, so a hit is the map's own answer. About 82 % of these lookups hit in the street. `2` = verification: every hit is compared with the map's entry (log line "native texture lookup cache"). |
+| `SR_NATIVE_COMMAND_IN_PLACE` | Each captured command (about 3,700 a frame in the street) was filled in a member, moved into the batch at its end (35 texture and shader references and the rest, about 0.7 KB) and the member reset through a temporary. It is now made in the batch's command list and filled there: the same commands in the same order. |
+
+Checked over the whole street and Midtown routes (title, loads, gameplay) with both verification modes: 13.1 million
+commands compared between the reduced and the full mirror and 13.1 million cache hits compared with the map, 0
+differences. Same-moment pictures look the same. The game runs at its normal speed (29.98-30.00 world steps a second,
+game time / wall time 0.999-1.000 in every run).
+
+Before and after (one warm copy, the programs in turn; two runs per program in the street at 30, without a limit and
+in Midtown, one run elsewhere; median per picture):
+
+| Scene, limit | Render thread CPU | Replay worker | Vulkan recorder | FPS |
+| --- | --- | --- | --- | --- |
+| Street, limit 30, standing | 28.1-28.5 / 26.5-27.2 ms | 14.6-14.7 / 14.9-15.0 ms | 24.8-26.3 / 25.3-25.8 ms | 29.9 / 29.9 |
+| Street, limit 30, flying | 26.1-28.3 / 25.1-27.1 ms | 14.2-14.6 / 14.3-15.2 ms | 23.6-26.9 / 23.8-26.6 ms | 30.0 / 30.0 |
+| Street, limit 45, standing / flying | 28.6 / 27.5 -> 27.6 / 25.7 ms | 16.1 / 15.6 -> 16.8 / 15.6 ms | 26.6 / 26.5 -> 27.2 / 25.4 ms | 32.9 / 35.0 -> 33.6 / 35.8 |
+| Street, no limit, standing (5 / 3 runs) | 28.5-29.0 / 27.9-28.4 ms | 15.6-16.2 / 16.6-17.1 ms | 26.3-27.1 / 27.1-27.8 ms | 32.8-33.6 / 32.7-33.0 |
+| Street, no limit, flying (5 / 3 runs) | 26.6-28.5 / 27.5-27.8 ms | 14.8-16.4 / 16.7-17.1 ms | 25.5-27.7 / 27.6-28.1 ms | 33.4-35.4 / 33.8-34.2 |
+| Midtown, no limit | 22.5-23.5 / 22.5 ms (*) | 12.2-12.6 / 12.9 ms | 21.6-22.5 / 22.5 ms | 40.3-42.1 / 41.0 (*) |
+| Title flyover, no limit | 21.7 / 19.6 ms | 11.9 / 11.3 ms | 20.9 / 19.5 ms | 45.5 / 48.6 |
+
+(*) The other Midtown run of the new program was slower in every stage, the GPU included (35.6 FPS, render thread 26.2
+ms); kept in the raw measurements, left out of this row.
+
+- The render thread needs about 1-2 ms less per picture at the 30 and 45 limits and in the flyover (4-10 %). The
+  capture's detail rows (one run per switch turned off) put the three parts at about -0.25 to -0.5 ms (the mirror),
+  -0.25 to -0.35 ms net (the command in place) and 0 to -0.15 ms (the lookup cache); single runs differ by about
+  1 ms in the whole thread, so only the sum is clear.
+- The frame rate: unchanged at 30 (already 30.0), +0.7 FPS at 45 in the street, +3 FPS in the flyover (single runs).
+  Without a limit in the street it did not rise. While flying there, every program shows two kinds of runs: about
+  35 FPS with the render thread at 26.6 ms, or about 33.5-34 FPS with the render thread, the replay worker and the
+  recorder each 1.5-2 ms slower per picture (the program before: 3 runs of the first kind, 2 of the second; the new
+  program with all three switches off: 1 and 1; with them on: 0 and 3). Within that spread; not separated further.
+- The target of about 22 ms per picture for a steady 45 is not reached in the street (25-28 ms); Midtown and the
+  flyover are there.
+
+### The count register option (`ctr_as_local`)
+
+The code generator can keep the PowerPC count register in a local variable of each function instead of the shared
+context structure (the original author measured about +8 % on Windows). Built in a separate folder and compared
+function by function: the 33,229 generated functions are identical apart from where the count register lives, and no
+function can read it before writing it (details in [building.md](building.md#the-count-register-as-a-local-variable-ctr_as_local-optional)).
+Measured on top of the three changes above (same runs as the table): the render thread's time per picture moved by
+-1.0 to +1.0 ms between the two programs, in both directions (street at 30: 25.1-27.2 without, 26.1-27.5 ms with;
+flyover 19.6 / 18.6 ms, 48.6 / 50.5 FPS, single runs). No measurable gain on the Deck, so it stays off by default
+(`ctr_as_local = false` in the manifest, as before; the Windows build is unchanged either way).
+
 ## Where the time goes (no limit, an earlier measurement before the QueryProtect fix)
 
 Busy time per frame, median, from the renderer's frame timeline (`SR_FRAME_TIMELINE`):
@@ -569,8 +639,9 @@ In order, each change with its own switch and measured on and off:
    the first capture of new textures when an area loads (50-170 ms frames), the exact screen rate for pacing
    (VK_EXT_present_timing).
 2. Cut the port's own CPU costs for a steady 45 and then 60: on the render thread the per-draw copies and checks of
-   the capture (about half of its time; 3-5 ms are done, see "The render thread's capture" and "Texture hashing and
-   the Vulkan recorder"), in the Vulkan recorder the descriptor lookups and the resource lookups of every draw (it
+   the capture (about half of its time; 4-7 ms are done, see "The render thread's capture", "Texture hashing and
+   the Vulkan recorder" and "The render thread, part 3"; the rest is mostly copies and checks that must happen at
+   the draw), in the Vulkan recorder the descriptor lookups and the resource lookups of every draw (it
    still holds the pictures as much as the render thread), in the replay worker the copies. The GPU then needs a higher clock or render scale 75 % with AMD
    FSR 1 for 60.
 3. The game's own render code is about 15-16 ms a picture in the street: a real 60 is just possible, a real 90 is
