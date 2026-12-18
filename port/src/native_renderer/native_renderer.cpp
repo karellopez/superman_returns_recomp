@@ -9403,7 +9403,17 @@ void Renderer::Execute(uint8_t* base, const WorkBatch& batch, const WorkCmd& cmd
         p={};
       }
     }
-    const bool allow_nonfatal=AllowNonfatalSinkQuarantine();
+    // SR_NATIVE_SINK_POLICY_ONCE (Linux default on; 0 = before): the failure policy's two environment lookups
+    // (getenv scans the whole environment) once per run instead of once per packet (~3,000 a frame on this thread).
+    static const bool policy_once=[] {
+#if defined(__linux__)
+      const char* value=std::getenv("SR_NATIVE_SINK_POLICY_ONCE");return !(value && value[0]=='0');
+#else
+      const char* value=std::getenv("SR_NATIVE_SINK_POLICY_ONCE");return value && value[0] && value[0]!='0';
+#endif
+    }();
+    static const bool allow_nonfatal_once=AllowNonfatalSinkQuarantine();
+    const bool allow_nonfatal=policy_once?allow_nonfatal_once:AllowNonfatalSinkQuarantine();
     const auto disposition=EvaluatePacketSinkFailure(decode_ok,sink_ok,cmd.op,worker_stop_.load(),allow_nonfatal);
     if(disposition.stage!=PacketFailureStage::None) {
       ++stats_.packet_errors;
