@@ -145,6 +145,11 @@ comparisons).
 | `SR_VULKAN_PRUNE_DESCRIPTIONS=0` | keep pipeline descriptions whose shaders are not in the shader library (default: they are dropped; they can never be prepared) |
 | `SR_VULKAN_PIPELINE_SEED_FILE=0` | ignore `superman_returns_vulkan.pipelines` next to the program |
 | `SR_PRESENT_LATE_GRACE_US=<n>` | with a frame limit and VSync on: wait up to n microseconds after a picture's slot for a late picture instead of showing the last one again for a whole slot (default one refresh of the screen less 1 ms; `0` = no wait, the old way) |
+| `SR_NATIVE_PHYSICAL_READ_CHECK=<n>` | how the capture proves that guest physical memory it reads is mapped: `1` (default) the runtime's page table, then a plain copy; `0` a `process_vm_readv` system call per read (the old way); `2` both for every read, disagreements counted in the log line "native physical reads" ([performance.md](performance.md#the-render-threads-capture-december-2026)) |
+| `SR_NATIVE_PM4_SIMD_WRITE=0` | the PM4 mirror writes constant banks one register at a time again (default: four at a time) |
+| `SR_NATIVE_PM4_DIRECT_DEPS=0` | the memory PM4 packets reference is staged in a second copy before it is added to the batch (the old way) |
+| `SR_NATIVE_TEXTURE_HASH_MAP=0` | the captured texture entries are kept in an ordered map (the old way; default: a hash map) |
+| `SR_NATIVE_SHADER_LOOKUP_ONCE=0` | a draw's shaders are registered and looked up under three locks of the shader registry (the old way; default: one) |
 | `SR_VULKAN_SHADER_RESULT_REUSE=0` | always go through the shader script, even for a cached result |
 | `SR_BENCH_INPUT=<file>` | a test pad inside the game that reads button and stick commands from a file every 100 ms (for automated runs) |
 
