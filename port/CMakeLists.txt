@@ -606,24 +606,17 @@ else()
     target_sources(superman_returns PRIVATE src/native_off_stubs.cpp)
 endif()
 
-# The CPU the Linux program is built for. The Steam Deck's APU is an AMD Zen 2: x86-64-v3 (AVX2, BMI2, ...) runs on
-# it and on desktop CPUs from about 2013-2015 on, and the code is tuned for Zen 2. The SDK's baseline is plain x86-64
-# with SSE4.1. The floating-point results stay exactly as in the baseline build: -mno-fma keeps the fused
-# multiply-add instructions out of the compiler's reach, as the baseline had none. The compiler may otherwise fuse a
-# separate multiply and add (a different rounding) or fold a negation into a fused instruction (a different sign of
-# a NaN result); the recompiled code's explicit std::fma calls stay calls into the C library, which uses the CPU's
-# fused instruction itself (the same as before). Empty = the SDK's baseline. Windows is unchanged.
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64"
-        AND CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
-    set(sr_cpu_target_default "x86-64-v3")
-    set(sr_cpu_tune_default "znver2")
-else()
-    set(sr_cpu_target_default "")
-    set(sr_cpu_tune_default "")
-endif()
-set(SR_CPU_TARGET "${sr_cpu_target_default}" CACHE STRING
-    "Linux: -march for the program's own code (e.g. x86-64-v3, znver2; empty = the SDK baseline, x86-64 + SSE4.1)")
-set(SR_CPU_TUNE "${sr_cpu_tune_default}" CACHE STRING "Linux: -mtune for the program's own code (empty = none)")
+# Optional: the CPU the Linux program is built for (off by default: the SDK's baseline, plain x86-64 with SSE4.1).
+# SR_CPU_TARGET=x86-64-v3 SR_CPU_TUNE=znver2 builds the program's own code for the Steam Deck's AMD Zen 2 (AVX2,
+# BMI2, ...; runs on desktop CPUs from about 2013-2015 on). The floating-point results stay exactly as in the
+# baseline build: -mno-fma keeps the fused multiply-add instructions out of the compiler's reach, as the baseline had
+# none. The compiler may otherwise fuse a separate multiply and add (a different rounding) or fold a negation into a
+# fused instruction (a different sign of a NaN result); the recompiled code's explicit std::fma calls stay calls into
+# the C library, which uses the CPU's fused instruction itself (the same as before). Measured on the Deck: no
+# frame-rate gain beyond run-to-run noise. Linux with Clang or GCC only; Windows is unchanged.
+set(SR_CPU_TARGET "" CACHE STRING
+    "Linux: -march for the program's own code (e.g. x86-64-v3; empty = the SDK baseline, x86-64 + SSE4.1)")
+set(SR_CPU_TUNE "" CACHE STRING "Linux: -mtune for the program's own code (e.g. znver2; empty = none)")
 if(SR_CPU_TARGET OR SR_CPU_TUNE)
     if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
         message(FATAL_ERROR "SR_CPU_TARGET / SR_CPU_TUNE are for Linux builds with Clang or GCC")
@@ -646,7 +639,8 @@ endif()
 # ThinLTO: the program's own code is optimized across files at link time. Release builds with Clang only; it
 # changes neither the instruction set nor the floating-point policy. Windows: LLD through clang-cl's linker flags.
 # Linux: ld.lld (lld-<version> next to clang), with a bounded number of back-end jobs and an incremental cache in the
-# build folder (a relink after a small change reuses the unchanged parts).
+# build folder (a relink after a small change reuses the unchanged parts). Measured on the Deck: no frame-rate gain
+# beyond run-to-run noise (with the CPU target and with PGO alike).
 option(SR_THIN_LTO "Enable Clang ThinLTO for Release guest/native/Vulkan code" OFF)
 set(SR_THIN_LTO_JOBS "4" CACHE STRING "Linux: ThinLTO back-end jobs at link time")
 if(SR_THIN_LTO)
