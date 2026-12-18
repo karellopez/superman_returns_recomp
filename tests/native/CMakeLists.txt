@@ -37,6 +37,7 @@ add_executable(sr_native_tests
     test_backend_selection.cpp
     test_checked_guest_memory.cpp
     test_idle_yield.cpp
+    test_motion_smoothing_policy.cpp
     test_vblank_policy.cpp
     test_presentation_pacing.cpp
     test_graphics_milestone5.cpp
