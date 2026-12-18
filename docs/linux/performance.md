@@ -503,6 +503,45 @@ What limits now: in the street without a limit the render thread (~27 ms, of whi
 the recorder (~26 ms) meet again, with the GPU close behind (~24 ms at the automatic clock); in Midtown they are at
 ~22-23, ~21-22 and ~21 ms. A steady 45 in the street needs both CPU threads under ~22 ms.
 
+## Compiler settings: CPU target, ThinLTO and PGO (December 2026)
+
+**Result: no measurable frame-rate gain on the Deck.** The default build keeps the SDK's baseline flags; the three
+settings stay available as options ([building.md](building.md#5-optional-compiler-settings-cpu-target-thinlto-pgo)).
+
+The default Linux build compiles the program's own code with `-O3` for plain x86-64 with SSE4.1 (the SDK's
+baseline), generic tuning, each file on its own. Three steps were built and measured, each on top of the one before:
+
+1. CPU target: `-march=x86-64-v3 -mno-fma -mtune=znver2` (AVX2, BMI2 and the other x86-64-v3 instructions, tuned for
+   the Deck's Zen 2). The program shrinks from 8.04 to 7.51 million instructions.
+2. ThinLTO: optimisation across files at link time (lld).
+3. PGO: a profile from four training starts (street at 30, Midtown without a limit, title flyover, pause menu).
+
+Same warm copy, Deck defaults, silent test runs, the four programs in turn (rotated order); one run per program and
+scene, two in the street without a limit; FPS and the render thread's CPU time per picture (median):
+
+| Scene, limit | baseline | CPU target | + ThinLTO | + PGO |
+| --- | --- | --- | --- | --- |
+| Street, no limit, standing (2 runs each) | 32.6 FPS, 29.1 ms | 32.7, 28.7 | 33.2, 28.0 | 33.5, 26.7 |
+| Street, no limit, flying (2 runs each) | 35.0 FPS, 26.6 ms | 34.7, 26.6 | 34.8, 26.4 | 35.0, 25.1 |
+| Street, limit 45, standing / flying | 33.3 / 35.7 FPS | 33.6 / 33.9 | 34.1 / 34.1 | 34.0 / 34.9 |
+| Midtown, no limit | 40.5 FPS, 23.2 ms | 40.5, 22.8 | 41.8, 22.0 | 41.6, 21.5 |
+| Midtown, limit 45 | 41.6 FPS | 41.4 | 40.8 | 42.0 |
+| Title flyover, no limit | 50.9 FPS | 49.9 | 46.4 | 46.2 |
+| Street, limit 30, flying | 30.0 FPS, 1 % low 26.2 | 30.0, 26.6 | 30.0, 26.5 | 30.0, 26.7 (2 runs) |
+
+- The frame rate moves by -9 % to +3 % between programs, in both directions, which is the spread of single runs on
+  this route set (earlier rounds saw 3 FPS between two runs of the same program in the flyover).
+- PGO lowers the render thread's own CPU time in gameplay by about 5-8 % (1-2 ms a picture); the Vulkan recorder
+  and the GPU, which take about as long per picture, do not change, so the frame rate stays where they hold it. In
+  the flyover pair the ThinLTO/PGO programs were slower in every stage, including the GPU (single runs).
+- Exactness: the programs contain no fused multiply-add instruction, as before. A test of 56 patterns written
+  exactly as the code generator writes the game's floating-point and vector instructions (65,536 inputs each:
+  random bit patterns, ordinary numbers, zeros, infinities, NaNs, denormals; all four rounding modes, flush-to-zero
+  on and off), built with the old and the new flags: every result that is a number is bit-identical; only which of
+  two NaN inputs an addition returns can differ (the compiler orders the operands differently). Allowing FMA
+  changes results (ordinary numbers where a multiply and an add are fused; the sign of NaN results where a negation
+  is folded into the fused instruction), so `-mno-fma` is part of the CPU target.
+
 ## Where the time goes (no limit, an earlier measurement before the QueryProtect fix)
 
 Busy time per frame, median, from the renderer's frame timeline (`SR_FRAME_TIMELINE`):

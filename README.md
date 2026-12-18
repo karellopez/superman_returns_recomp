@@ -150,7 +150,8 @@ The full steps are in [docs/linux/building.md](docs/linux/building.md). In short
 2. Code generation from your `default.xex`: put the game into `game/` and run
    `<SDK>/linux-amd64/bin/rexglue codegen superman_returns_manifest.toml` in `port/`.
 3. Configure and build with `-DSR_NATIVE=RENDERER -DSR_VULKAN_FOUNDATION=ON -DSR_VULKAN_GAME=ON`, Microsoft's
-   DirectX-Headers (headers only) and a Linux DXC.
+   DirectX-Headers (headers only) and a Linux DXC. A CPU target, ThinLTO and profile-guided optimisation are
+   optional and off ([building.md, section 5](docs/linux/building.md#5-optional-compiler-settings-cpu-target-thinlto-pgo)).
 4. Build the shader translator: `scripts/linux/build_shader_tools.sh`.
 5. Make the play folder and the shader library (above).
 
@@ -202,7 +203,7 @@ Linux-specific fixes of this fork are described in the [docs/linux/](docs/linux/
 
 | Page | What it covers |
 | --- | --- |
-| [docs/linux/building.md](docs/linux/building.md) | toolchain, SDK, code generation, configure and build |
+| [docs/linux/building.md](docs/linux/building.md) | toolchain, SDK, code generation, configure and build, optional compiler settings (CPU target, ThinLTO, PGO) |
 | [docs/linux/shader-tools.md](docs/linux/shader-tools.md) | the shader translator, the Linux DXC, the shader library and the runtime cache |
 | [docs/linux/settings-menu.md](docs/linux/settings-menu.md) | the in-game settings screen (GRAPHICS OPTIONS), its file and what applies when |
 | [docs/linux/packaging.md](docs/linux/packaging.md) | the play folder, the start scripts and their overrides, Steam |
