@@ -55,6 +55,25 @@ inline bool CapturedTextureMapHashed() {
   return enabled;
 }
 
+// SR_NATIVE_TEXTURE_LOOKUP_CACHE (Linux default on; 0 = before, the Windows default; 2 = verification): a bound
+// texture slot whose fetch words differ from the slot's previous draw went to the map of captured textures (hash of
+// the six words, bucket walk, compare: ~8,000 slot lookups a frame in the street). A direct-mapped cache of 1,024
+// (fetch words -> entry) lines now sits between the per-slot cache and the map. A line names the entry the map
+// holds for exactly those words; entries are only removed by the pruning, which empties both caches first, so a hit
+// is the map's own answer. 2 = every hit also asks the map and compares (counted, the map's entry is used).
+inline int TextureLookupCacheMode() {
+  static const int mode=[] {
+    const char* value=std::getenv("SR_NATIVE_TEXTURE_LOOKUP_CACHE");
+    if(value && *value) return *value=='0' ? 0 : (*value=='2' ? 2 : 1);
+#if defined(__linux__)
+    return 1;
+#else
+    return 0;
+#endif
+  }();
+  return mode;
+}
+
 struct NativeFrontend {
   NativeFrontend()=default;
   NativeFrontend(const NativeFrontend&)=delete;
@@ -92,10 +111,34 @@ struct NativeFrontend {
     CapturedTextureEntry* entry=nullptr;
   };
   std::array<TextureSlotLookup,32> texture_slot_lookups_{};
+  struct TextureLookupLine {
+    std::array<uint32_t,6> fetch{};
+    CapturedTextureEntry* entry=nullptr;
+  };
+  std::unique_ptr<std::array<TextureLookupLine,1024>> texture_lookup_cache_;
+  struct TextureLookupCacheStats { uint64_t hits=0, misses=0, verified=0, disagree=0; } texture_lookup_cache_stats_;
+  CapturedTextureEntry& CachedTextureEntryFor(const std::array<uint32_t,6>& fetch) {
+    const int mode=TextureLookupCacheMode();
+    if(!mode) return CapturedTextureEntryFor(fetch);
+    if(!texture_lookup_cache_) texture_lookup_cache_=std::make_unique<std::array<TextureLookupLine,1024>>();
+    auto& line=(*texture_lookup_cache_)[FetchWordsHash{}(fetch)&1023u];
+    if(line.entry && line.fetch==fetch) {
+      ++texture_lookup_cache_stats_.hits;
+      if(mode==2) {
+        CapturedTextureEntry& mapped=CapturedTextureEntryFor(fetch);
+        ++texture_lookup_cache_stats_.verified;
+        if(&mapped!=line.entry) {++texture_lookup_cache_stats_.disagree;line.entry=&mapped;}
+      }
+      return *line.entry;
+    }
+    ++texture_lookup_cache_stats_.misses;
+    line.fetch=fetch;line.entry=&CapturedTextureEntryFor(fetch);
+    return *line.entry;
+  }
   CapturedTextureEntry& CapturedTexture(uint32_t slot,const std::array<uint32_t,6>& fetch) {
     auto& lookup=texture_slot_lookups_[slot];
     if(!lookup.entry || lookup.fetch!=fetch) {
-      lookup.entry=&CapturedTextureEntryFor(fetch);lookup.fetch=fetch;
+      lookup.entry=&CachedTextureEntryFor(fetch);lookup.fetch=fetch;
     }
     // Cache only the map lookup: callers still validate writes/content on every
     // use. std::map keeps node addresses stable while new entries are inserted.
@@ -103,6 +146,7 @@ struct NativeFrontend {
   }
   void InvalidateTextureSlotLookups() {
     for(auto& lookup:texture_slot_lookups_) lookup.entry=nullptr;
+    if(texture_lookup_cache_) for(auto& line:*texture_lookup_cache_) line.entry=nullptr;
   }
   std::vector<uint32_t> mirror_snapshot_;
   uint32_t ring_last_ = 0;

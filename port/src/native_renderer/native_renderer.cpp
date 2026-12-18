@@ -10067,6 +10067,11 @@ void Renderer::OnSwap(uint8_t* base, uint32_t front_buffer_texture, uint64_t swa
     REXLOG_INFO("native physical reads: page table {} (refused {}), verified {} (disagree: readable {}, bytes {})",
                 p.table_reads,p.table_refused,p.verified,p.disagree_readable,p.disagree_bytes);
   }
+  if(packet_sink_ && front_frame_%600==0 && TextureLookupCacheMode()!=0) {
+    const auto& c=texture_lookup_cache_stats_;
+    REXLOG_INFO("native texture lookup cache: hits {} misses {}, verified {} (disagree {})",
+                c.hits,c.misses,c.verified,c.disagree);
+  }
   if(packet_sink_ && front_frame_%600==0 && Pm4FrontFetchOnlyMode()==2) {
     const auto& m=front_mirror_check_stats;
     REXLOG_INFO("native PM4 front mirror: verified {} commands (disagree: registers {}, state {})",
