@@ -3995,9 +3995,47 @@ void Renderer::RetireTexture(ComPtr<ID3D12Resource> resource,uint32_t srv) {
   }
 }
 
+namespace {
+// SR_WATCH_UNWATCH_KB: on a write fault in a watched page, unwatch (and count as written) the whole aligned block of
+// this many KB around it instead of the one 4 KB page (Linux default 64; 4 or 0 = the page only, as before). When the
+// game loads textures it writes them page after page: per page that is one access violation, its signal and a
+// protection change each (on the Steam Deck tens of microseconds; ~5,000 of them made the half-second frame when the
+// title loads the city). A page of the block that was not written is only read again (a texture re-check that finds
+// the same bytes changes nothing), as Xenia's shared memory does with its 256 KB blocks. Explicit invalidations
+// (exact_range, e.g. file reads) stay exact.
+uint32_t UnwatchBlockBytes() {
+  static const uint32_t bytes = [] {
+    const char* value = std::getenv("SR_WATCH_UNWATCH_KB");
+#if defined(_WIN32)
+    uint32_t kb = 4;
+#else
+    uint32_t kb = 64;
+#endif
+    if (value && *value) kb = uint32_t(std::strtoul(value, nullptr, 10));
+    kb = std::clamp(kb, 4u, 1024u);
+    uint32_t pow2 = 4;
+    while (pow2 * 2 <= kb) pow2 *= 2;
+    return pow2 * 1024u;
+  }();
+  return bytes;
+}
+}  // namespace
+
 std::pair<uint32_t, uint32_t> Renderer::OnPhysicalWrite(void* context, uint32_t start,
                                                         uint32_t length, bool exact_range) {
   auto* self = static_cast<Renderer*>(context);
+  if (!exact_range) {
+    const uint32_t block = UnwatchBlockBytes();
+    if (block > 4096) {
+      const uint64_t end = uint64_t(start) + std::max(length, 1u);
+      const uint32_t first = start & ~(block - 1);
+      const uint64_t block_end = std::min<uint64_t>((end + block - 1) & ~uint64_t(block - 1), 0x20000000ull);
+      if (block_end > first) {
+        start = first;
+        length = uint32_t(block_end - first);
+      }
+    }
+  }
   uint32_t seq = self->write_seq_.fetch_add(1, std::memory_order_relaxed) + 1;
   uint32_t first = start >> 12;
   uint32_t last = std::min((uint64_t(start) + std::max(length, 1u) - 1) >> 12, uint64_t(0x1FFFF));
@@ -4005,7 +4043,7 @@ std::pair<uint32_t, uint32_t> Renderer::OnPhysicalWrite(void* context, uint32_t 
     self->page_write_seq_[p].store(seq, std::memory_order_release);
   }
   self->completed_texture_writes_.fetch_add(1,std::memory_order_release);
-  // Only the written pages are unwatched (and marked above).
+  // Only these pages are unwatched (and marked above): the written page, or its block (UnwatchBlockBytes).
   return {start, length};
 }
 
