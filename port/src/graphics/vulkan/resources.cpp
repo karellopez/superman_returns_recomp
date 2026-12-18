@@ -550,6 +550,12 @@ std::shared_ptr<BufferResource> ResourceStore::Buffer(guest::ResourceId id,Error
   if(found==buffers_.end()) {Fail(e,"Buffer binding","Buffer has no captured upload");return {};}
   submissions_.Hold(serial_,found->second);e={};return found->second;
 }
+bool ResourceStore::HoldBuffer(guest::ResourceId id,Error& e) {
+  if(!Ready(e)) return false;
+  auto found=buffers_.find(id);
+  if(found==buffers_.end()) return Fail(e,"Buffer binding","Buffer has no captured upload");
+  submissions_.Hold(serial_,found->second);e={};return true;
+}
 std::shared_ptr<TextureResource> ResourceStore::Texture(guest::ResourceId id,Error& e) {
   if(!Ready(e)) return {};
   auto found=textures_.find(id);

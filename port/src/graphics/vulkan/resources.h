@@ -146,6 +146,8 @@ public:
   std::shared_ptr<BufferResource> Buffer(guest::ResourceId,Error&);
   // Lookups without registering the resource with the current submission;
   // the caller must keep what it binds alive (descriptor cache entries do).
+  // Buffer(id) without returning a copy of the pointer: holds the uploaded buffer for the recording submission.
+  bool HoldBuffer(guest::ResourceId,Error&);
   const std::shared_ptr<BufferResource>* FindBuffer(guest::ResourceId id) const {auto f=buffers_.find(id);return f==buffers_.end()?nullptr:&f->second;}
   const std::shared_ptr<TextureResource>* FindTexture(guest::ResourceId id) const {auto f=textures_.find(id);return f==textures_.end()?nullptr:&f->second;}
   std::shared_ptr<TextureResource> Texture(guest::ResourceId,Error&);

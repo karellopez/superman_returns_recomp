@@ -114,7 +114,16 @@ void GameRenderer::Retire(uint64_t serial) {
 }
 bool GameRenderer::Upload(const guest::BufferUpdate& update,bool indices,uint64_t version,Error& e) {
   auto& p=update.plan;if(!p.key || !p.size || p.action>2 || p.begin>p.end || p.end>p.size) return Fail(e,"Invalid guest buffer update");
-  if(!p.action) return bool(resources_.Buffer(p.key,e));
+  // SR_VULKAN_HOLD_BUFFER (Linux default on; 0 = before): an unchanged buffer is only held for the submission;
+  // Buffer() returned a pointer copy (two atomic count changes) that was dropped at once.
+  static const bool hold_only=[] {
+#if defined(__linux__)
+    const char* value=std::getenv("SR_VULKAN_HOLD_BUFFER");return !(value && value[0]=='0');
+#else
+    const char* value=std::getenv("SR_VULKAN_HOLD_BUFFER");return value && value[0] && value[0]!='0';
+#endif
+  }();
+  if(!p.action) return hold_only?resources_.HoldBuffer(p.key,e):bool(resources_.Buffer(p.key,e));
   uint32_t width=indices?((p.format&3)==2?4:2):1;
   if(indices && (p.size%width || p.begin%width || p.end%width)) return Fail(e,"Invalid index update alignment");
   uint64_t size=indices?uint64_t(p.size)/width*4:p.size;
