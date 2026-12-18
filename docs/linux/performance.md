@@ -253,8 +253,8 @@ that frame:
 Not a cause on these routes: shaders translated during play (none, warm or cold: the shader library covers them),
 the pipeline cache written to disk (5-8 ms when new pipelines were made), file reads (the archives come from the
 page cache after the first load), the sound thread. The first city load at the title (0.5 s) and the pipelines of a
-first start are the largest single hitches left; making the pipeline set complete before the title (prepared from a
-shipped description file) is planned.
+first start were the largest single hitches left; both are fixed in the next section (the city load's longest frame
+is now 0.1-0.17 s, and a folder with a description list prepares every known pipeline before the title).
 
 ## Switches for steadier frames (December 2026)
 
@@ -285,6 +285,117 @@ All three together against all three off (same program, runs in the order on, of
 render thread is still the limit. The flyover's frames over 50 ms are the first city load, which falls inside the
 benchmark's measured minute without a limit.
 
+## Hitches at loads, on a first start, and frame pacing (December 2026)
+
+Each change has its own switch: on by default on Linux, `=0` (or the value named) gives the behaviour before; the
+Windows build is unchanged.
+
+| Switch | What it does |
+| --- | --- |
+| `SR_ALLOC_FIXED_PROCMAP` | **The half-second frame when the title loads the city.** The runtime takes guest memory into use with `rex::memory::AllocFixed`. For a range that is already mapped (the guest memory views always are) it read `/proc/self/maps` line by line to check that the mappings cover the range, and then changed the protection. The game takes its physical memory 4 KB at a time (both views of each page), so the city load made thousands of these reads in one frame: about 0.3-0.4 s of kernel time on the game's render thread (found with `strace`: `openat("/proc/self/maps")` after every `mmap(..., MAP_FIXED_NOREPLACE) = EEXIST`). The program now makes the same check with one `PROCMAP_QUERY` ioctl per mapping (as the QueryProtect fix); the mmap, the conditions and the protection change are the runtime's. |
+| `SR_WATCH_UNWATCH_KB` (default 64) | When the game writes into a page the renderer watches (a texture it keeps), the whole aligned 64 KB block is unwatched and counted as written, instead of that one 4 KB page. A texture written page after page then costs one access violation per 64 KB instead of one per 4 KB. Pages of the block that were not written are only read again (a re-check that finds the same bytes changes nothing); Xenia's shared memory does the same with 256 KB blocks. `4` = the page only. |
+| `SR_VBLANK_PRECISE_SLEEP` | The vblank thread (it gives the game its vblank interrupts, 2 per picture) yielded in a loop for the last 2 ms before each vblank: about 9 % of a CPU core at the 30 limit, 13 % at 45. It now sleeps until 0.2 ms before the vblank and waits only that last part: about 1 %. The vblank comes at the same moment (the game's world still steps 30.0 times a second, game time / wall time 1.0000). |
+| `SR_VULKAN_PRUNE_DESCRIPTIONS` | Pipeline descriptions whose shaders are not in the shader library can never be prepared (they came from an older build of the shader tools); they are dropped from `driver.cache.descriptions` at start. |
+| `SR_VULKAN_PREWARM_THREADS` (default half the CPU threads, at most 4) | The described pipelines are prepared before the title on several threads at once. With the GPU driver's cache current this takes ~16 ms for 658 pipelines; with an empty one (first start, driver update) about 25 ms per pipeline, now shared by 4 threads. `1` = one after the other. |
+| `SR_VULKAN_PIPELINE_SEED_FILE` | A description file next to the program, `superman_returns_vulkan.pipelines` (the same format as `shader_cache/vulkan/driver.cache.descriptions`), is merged into the local descriptions at every start. Made on the player's machine (it describes the player's game): `cp shader_cache/vulkan/driver.cache.descriptions superman_returns_vulkan.pipelines` in a play folder that has been played (or run through the test routes) with the current program. It is never part of the source. |
+| `SR_PRESENT_LATE_GRACE_US` (default one refresh of the screen less 1 ms) | **Evener pictures at a frame limit.** The presenter shows a new picture on a fixed grid of slots (every 1/limit s). The game finishes its pictures on its own 30-a-second rhythm, and when that rhythm sits right at the slots, a picture that comes a fraction of a millisecond after its slot waited for the next one: the last picture stayed twice as long (6 refreshes at 30) and the next slot then had two new pictures, one of which was never shown. With VSync on and a limit, the presenter now waits up to one refresh after the slot for a late picture and shows it at once (one refresh late); the slots stay where they were. Nothing is drawn differently. `0` = no wait. |
+
+### The city load
+
+Every start loads the city at the title screen (12-15 s after the start). The longest frame there, its kernel time
+on the render thread, and the render thread's kernel time over 10-20 s after the start (frame timeline; street and
+Midtown runs at 30 and 45, warm caches):
+
+| Program | Runs | Longest frame | Its kernel time | Frames > 100 ms | Kernel time, 10-20 s |
+| --- | --- | --- | --- | --- | --- |
+| before | 7 | 396-558 ms | 297-417 ms | 3-5 | 1,391-1,613 ms |
+| after | 6 | 101-135 ms | 56-83 ms | 1-2 | 892-1,097 ms |
+| after, `SR_ALLOC_FIXED_PROCMAP=0` | 2 | 435 / 520 ms | 326 / 397 ms | 5 / 5 | 1,501 / 1,461 ms |
+
+What is left at the load (6-10 frames of 50-170 ms, 1-2 of them over 100 ms): the first touch of guest memory pages (6,000-19,000 page faults in
+one frame) and the first capture of about a thousand new textures and buffers.
+
+The write-watch block, in the tutorial's loading scene (28-34 s of the street route, where the game writes watched
+textures continuously): access violations 10,500-11,200 a second with 4 KB, 720 with 64 KB, 210 with 256 KB; the
+render thread's time per frame 10.2, 7.1 and 7.2 ms, its kernel time 4.3, 1.6 and 1.5 ms.
+
+### Before and after, warm caches
+
+Interleaved runs, the same warm caches, VSync on; "before" = the program before these changes, "after" = with all of
+them except the late-picture wait, "final" = all of them (separate interleaved runs). FPS / 1 % low / 0.1 % low /
+frames > 50 ms / frame-time sd (time between two of the game's pictures), then the share of pictures that stayed the
+target number of refreshes on the 90 Hz screen and the spread (sd) of how long pictures stayed:
+
+| Scene, limit (window) | Program | FPS | 1 % low | 0.1 % low | > 50 ms | sd | On target | Time on screen, sd |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Street, 30, standing (36-58 s) | before | 29.5 / 29.5 | 22.3 / 23.4 | 15.0 / 12.9 | 3 / 2 | 3.3 / 3.2 ms | 97.0 / 97.5 % | 6.0 / 6.4 ms |
+| | after | 29.7 / 29.4 | 24.2 / 20.9 | 16.9 / 13.4 | 2 / 3 | 2.7 / 3.5 ms | 97.8 / 97.0 % | 5.4 / 6.8 ms |
+| | final | 29.1 / 29.3 | 20.2 / 21.1 | 16.2 / 12.7 | 4 / 3 | 3.5 / 3.5 ms | 96.1 / 96.7 % | 5.6 / 5.2 ms |
+| Street, 30, flying (100-128 s) | before | 29.3 / 29.9 | 23.2 / 24.3 | 15.2 / 21.3 | 2 / 0 | 3.2 / 2.8 ms | 97.1 / 97.3 % | 5.6 / 5.4 ms |
+| | after | 30.0 / 29.9 | 25.1 / 24.7 | 23.1 / 21.5 | 0 / 0 | 2.5 / 2.6 ms | 96.5 / 97.6 % | 6.1 / 5.1 ms |
+| | final | 29.9 / 29.9 | 24.6 / 25.1 | 21.5 / 23.4 | 0 / 0 | 2.5 / 2.5 ms | **99.5 / 99.3 %** | **2.0 / 1.8 ms** |
+| | final, wait off | 29.8 / 30.0 | 24.8 / 25.4 | 22.6 / 23.9 | 0 / 0 | 2.6 / 2.5 ms | 91.7 / 97.4 % | 9.2 / 5.3 ms |
+| Midtown, 30 (44-120 s) | before | 30.0 | 24.1 | 23.0 | 0 | 3.2 ms | 96.5 % | 6.1 ms |
+| | after | 30.0 | 24.5 | 22.5 | 0 | 2.9 ms | 97.8 % | 5.0 ms |
+| | final / wait off | 30.0 / 29.9 | 24.3 / 25.4 | 23.1 / 23.5 | 0 / 0 | 3.1 / 2.3 ms | 98.0 / 96.5 % | 2.4 / 6.1 ms |
+| Title flyover, 30 (benchmark minute) | before | 29.9 | 25.4 | 14.4 | 3 | 3.1 ms | 97.2 % | 6.3 ms |
+| | after | 30.0 | 25.1 | 22.1 | 1 | 2.5 ms | 97.0 % | 5.9 ms |
+| Street, 45, flying (100-128 s) | before | 31.8 / 31.2 | 24.3 / 25.2 | 22.8 / 23.4 | 0 / 0 | 2.9 / 2.8 ms | 58.7 / 55.7 % | 10.8 / 11.0 ms |
+| | after | 30.1 / 31.8 | 25.3 / 24.8 | 20.0 / 17.9 | 0 / 2 | 2.5 / 3.0 ms | 50.6 / 58.9 % | 11.1 / 10.9 ms |
+| | final / wait off | 31.3 / 30.6 | 24.2 / 24.6 | 18.6 / 20.6 | 1 / 0 | 3.1 / 3.6 ms | 34.9 / 52.7 % | 7.1 / 11.1 ms |
+| Midtown, 45 (44-120 s) | before | 37.8 | 27.3 | 24.9 | 0 | 3.5 ms | 80.8 % | 8.6 ms |
+| | after | 36.7 | 27.5 | 25.6 | 0 | 3.5 ms | 77.3 % | 9.2 ms |
+| Title flyover, 45 (benchmark minute) | before | 38.9 | 25.6 | 17.9 | 3 | 4.7 ms | 83.1 % | 8.6 ms |
+| | after | 39.2 | 27.0 | 19.9 | 3 | 4.6 ms | 83.3 % | 8.4 ms |
+
+In words: in warm play the frame rate and the slow frames stay where the render thread puts them (the differences are
+within the spread of two runs). What changed is how evenly the pictures reach the screen at a limit: at 30 almost
+every picture now stays exactly 3 refreshes when flying (before, 1-2 pictures a second stayed 6 refreshes and the
+next one was skipped). At 45 the game makes only about 30 pictures a second in the street, so the pictures cannot
+stay 2 refreshes each; with the wait they mostly stay 3 (2: 305, 3: 377, 4: 192 in one run, against 2: 451, 4: 404
+without it): less even by the 45 target, but closer to an even 30. The vblank thread uses 1.1 % of a core at 30 and
+1.6 % at 45 instead of 8.7-8.8 % and 13.0-13.1 %; all threads together 304-313 % of a core in the street at 30 instead
+of 309-326 %.
+
+### First start and second start
+
+The street route at 30 from the start (title, city load, new game, tutorial street), whole runs; the first start with
+no `shader_cache/vulkan` at all, then the second start of the same folder:
+
+| Program, start | Frames > 50 ms | Longest frame | Pipelines made during the run | Prepared before the title |
+| --- | --- | --- | --- | --- |
+| before, first start | 24 | 940 ms (pipelines, title) | 179 (4.3 s of creation) | 0 |
+| before, second start | 21 | 498 ms (city load) | 23 | 197 |
+| after, first start, with the description file next to the program | 15 | 179 ms (city load) | 0 | 661 in 2,978 ms (4 threads; 6,465 ms with 1) |
+| after, second start | 12 | 177 ms (city load) | 0 | 661 in 16 ms |
+| after, first start, without the description file | 25 | 1,259 ms (pipelines, title) | 194 (4.8 s) | 0 |
+| before, the older play folder's own cache (682 descriptions, 152 of them dead) | 23 | 650 ms | 44 (2.4 s) | 530 |
+
+Without a description list nothing can be prepared, so a folder that has never run still makes its pipelines the
+first time (the last but one row). A pipeline that is not in the list (a place or a setting never seen with this
+program) is also still made during play, once.
+
+### What did not change
+
+- The runtime's timer thread (`TimerQueue::TimerThreadMain`, no name of its own) uses 13-15 % of a CPU core. It waits
+  for its next timer (a 1 ms timer runs all the time) with a spin wait compiled into the runtime: thousands of pause
+  instructions before each wait gives up and yields. Making those yields sleep instead (a test version: 250 or
+  1000 us) did not lower it (14.6 % -> 14.2 % / 13.2 %): the cost is the pause loop inside the runtime, which the
+  program cannot reach from outside. It needs a change in the runtime (the SDK).
+- Frame pacing on the 90 Hz screen: the presenter already shows a picture every 1/limit s of the steady clock, and
+  with VSync on (FIFO, 4 swapchain images, so the queue never fills at 30 or 45) a limit of 30 gives exactly 3
+  refreshes and 45 exactly 2 whenever the game delivers its picture in time. The "60 Hz" was only in the log (the Linux
+  build never asked for the screen's rate); the log now names the screen's rate and the refreshes per picture. The
+  rate X11 reports under gamescope is the mode Xwayland made for the screen (89.887 Hz for 90 Hz), not the exact rate,
+  so the pace itself is not taken from it. A limit that does not divide the refresh rate (60 on 90 Hz) cannot keep
+  every picture equally long; the log says so.
+- At the 45 limit the game makes only about 30 pictures a second in the street, so the pictures alternate between 2
+  and 4 refreshes (half of them on target): the 30 limit is the even one until the game gets faster.
+- The heavy frames left in warm play (2-3 a run, 50-85 ms) are the street's first appearance after the tutorial's
+  load: ~1,700 new buffers and textures captured for the first time within a second (the capture, the replay worker
+  and the recorder each 2-3 times their usual time). Making the first capture cheaper is part of the CPU work for 45
+  and 60.
+
 ## Where the time goes (no limit, an earlier measurement before the QueryProtect fix)
 
 Busy time per frame, median, from the renderer's frame timeline (`SR_FRAME_TIMELINE`):
@@ -305,9 +416,12 @@ under Proton on the same Deck needed about 17.5 ms per frame on its render threa
 
 In order, each change with its own switch and measured on and off:
 
-1. Steadier first: the other threads that wait by spinning (the runtime's timer thread, the vblank pacer), and a
-   complete set of pipelines prepared before the title from a shipped description file (no pipeline made during
-   play, also on a first start), then the loads (page faults when a city part is loaded).
+1. Steadier first (done, see "Hitches at loads, on a first start, and frame pacing"): the vblank thread's spin, the
+   city-load frame, pipelines prepared before the title from a description list on several threads, the write
+   watch in 64 KB blocks, and the presenter's wait for a picture that comes just late. Left: the runtime's timer
+   thread (13-15 % of a core in a spin wait inside the runtime: needs the SDK), the first touch of guest memory and
+   the first capture of new textures when an area loads (50-170 ms frames), the exact screen rate for pacing
+   (VK_EXT_present_timing).
 2. Cut the port's own CPU costs for a steady 45 and then 60: on the render thread the per-draw copies and checks of
    the capture (about half of its time), in the Vulkan recorder the bindings and descriptors (most of its ~28 ms),
    in the replay worker the copies. The GPU then needs a higher clock or render scale 75 % with AMD FSR 1 for 60.

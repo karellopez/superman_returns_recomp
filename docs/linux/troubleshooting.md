@@ -72,6 +72,18 @@ moves them into the library ([shader-tools.md](shader-tools.md)). If many shader
 `shader_cache/vulkan/` is writable and that the tools in `shader_tools/` were not changed (a changed tool invalidates
 the stored results).
 
+**Stutters in the first minutes after an update, or a few seconds more before the title.** The renderer prepares
+every drawing state (Vulkan pipeline) it knows from `shader_cache/vulkan/driver.cache.descriptions` before the title
+screen, on several threads; one it does not know yet is made during play the first time it is needed (a hitch of
+0.1-1 s, once). From the second start all of them are prepared before the title. The log line
+`Vulkan description prewarm: observed=... ready=... pruned=... threads=... ms=...` shows how many were prepared and how
+long it took (a few milliseconds when the GPU driver's cache `driver.cache` is current; seconds after a driver update
+or with an empty cache, before the title, not during play). To keep the known set when the cache folder is emptied
+or a new program is installed, copy the descriptions next to the program:
+`cp shader_cache/vulkan/driver.cache.descriptions superman_returns_vulkan.pipelines` (in the play folder); the program
+merges that file in at every start ([performance.md](performance.md#hitches-at-loads-on-a-first-start-and-frame-pacing-december-2026)).
+These files are made on your own machine from your game; they are not part of the source.
+
 **A shader fails to compile.** The renderer stops at a draw whose shader failed. Check that `shader_tools/dxc` runs
 (`<play folder>/shader_tools/dxc --version`) and that `/usr/bin/python3` exists. `SR_VULKAN_SKIP_FAILED_SHADERS=1`
 drops such draws instead (for diagnosis only: something will be missing from the picture).
@@ -126,6 +138,13 @@ comparisons).
 | `SR_AUDIO_WORKER_WAIT_SLEEP=0` | the runtime's audio worker waits for its sound clients the runtime's own way again (it spins: about 80 % of a CPU core); default: it sleeps 0.5 ms between checks ([performance.md](performance.md#switches-for-steadier-frames-december-2026)) |
 | `SR_NATIVE_TEXTURE_RECHECK_SPREAD=0` | unchanged textures are re-checked all in the same frame every 16 frames again (the old schedule; a longer frame twice a second) |
 | `SR_VULKAN_REPEAT_HZ=<n>` | without a frame limit: show a repeated picture at most n times a second (default 120; `0` = no limit, the old behaviour) |
+| `SR_ALLOC_FIXED_PROCMAP=0` | the runtime commits guest memory the old way, reading `/proc/self/maps` for every 4 KB (a 0.3-0.5 s frame when the title loads the city); default: one `PROCMAP_QUERY` ioctl per mapping ([performance.md](performance.md#hitches-at-loads-on-a-first-start-and-frame-pacing-december-2026)) |
+| `SR_WATCH_UNWATCH_KB=<n>` | on a write into a watched texture page, unwatch (and re-check) the aligned n KB block around it (default 64; `4` = the page only, the old behaviour) |
+| `SR_VBLANK_PRECISE_SLEEP=0` | the vblank thread yields in a loop for the last 2 ms before each vblank again (about 9 % of a CPU core); default: it sleeps until 0.2 ms before |
+| `SR_VULKAN_PREWARM_THREADS=<n>` | threads that prepare the described pipelines at start (default half the CPU threads, at most 4; `1` = one after the other, the old way) |
+| `SR_VULKAN_PRUNE_DESCRIPTIONS=0` | keep pipeline descriptions whose shaders are not in the shader library (default: they are dropped; they can never be prepared) |
+| `SR_VULKAN_PIPELINE_SEED_FILE=0` | ignore `superman_returns_vulkan.pipelines` next to the program |
+| `SR_PRESENT_LATE_GRACE_US=<n>` | with a frame limit and VSync on: wait up to n microseconds after a picture's slot for a late picture instead of showing the last one again for a whole slot (default one refresh of the screen less 1 ms; `0` = no wait, the old way) |
 | `SR_VULKAN_SHADER_RESULT_REUSE=0` | always go through the shader script, even for a cached result |
 | `SR_BENCH_INPUT=<file>` | a test pad inside the game that reads button and stick commands from a file every 100 ms (for automated runs) |
 
