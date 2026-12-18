@@ -63,6 +63,8 @@ struct NativeFrontend {
   NativeFrontend& operator=(NativeFrontend&&)=delete;
   Pm4Mirror mirror_;
   Pm4Mirror capture_mirror_;
+  // SR_NATIVE_PM4_FRONT_FETCH_ONLY=2: a full mirror next to capture_mirror_ to compare against.
+  std::unique_ptr<Pm4Mirror> capture_mirror_check_;
   uint64_t capture_serial_ = 0;
   bool capture_tiling_active_ = false;
   std::map<std::array<uint32_t,6>, CapturedTextureEntry> captured_textures_;

@@ -96,6 +96,11 @@ public:
   uint64_t unreadable_alu_loads = 0;
   uint64_t unreadable_indirect_buffers = 0;
   bool follow_indirect = true;
+  // A mirror whose owner never reads the ALU float constants (0x4000-0x47FF) may skip them: their registers, written
+  // flags, versions and dirty ranges stay as they were; every other register, the packets parsed and the memory the
+  // reader is asked for are the same. REG_RMW only addresses registers below 0x2000, so no skipped register can
+  // flow into another one.
+  bool skip_float_constants = false;
   // RB_COPY_* state captured at the last resolve (copy-mode draw); the XDK
   // resets these registers right after the copy.
   uint32_t last_copy_dest_info = 0;
@@ -117,6 +122,8 @@ private:
   void WriteRange(uint32_t first,const uint8_t* big_endian_words,uint32_t count);
   void Write(uint32_t index, uint32_t value) {
     if (index >= kRegisterCount)
+      return;
+    if (skip_float_constants && index - kAluConstantBase < 0x800u)
       return;
     if (index >= kFetchConstantBase && index < kFetchConstantBase + fetch_versions_.size() * 6) {
       const uint32_t offset = index - kFetchConstantBase;

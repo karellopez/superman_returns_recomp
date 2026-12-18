@@ -675,6 +675,28 @@ bool Pm4DirectDependencies() {
   }();
   return enabled;
 }
+// SR_NATIVE_PM4_FRONT_FETCH_ONLY: the render thread keeps its own PM4 mirror only to know the texture fetch
+// constants (and the resolve copy state) at each draw; the replay worker rebuilds the whole register state, float
+// constants included, from the same captured bytes in its own mirror. So the render thread's mirror skips the ALU
+// float constants (two banks of 1,024 registers, written per draw): no byte swap, compare or store of them there.
+// Every register the render thread reads, the packets parsed and the referenced memory captured stay the same.
+// 1 (Linux default) = skip; 0 = the full mirror (before; Windows default); 2 = verification: a second, full mirror
+// scans the same commands and every register outside the float banks, the copy state and the counters are compared
+// after every command (log line "native PM4 front mirror: ..." every 600 frames).
+int Pm4FrontFetchOnlyMode() {
+  static const int mode=[] {
+    const char* value=std::getenv("SR_NATIVE_PM4_FRONT_FETCH_ONLY");
+    if(value && *value) return *value=='0' ? 0 : (*value=='2' ? 2 : 1);
+#if defined(__linux__)
+    return 1;
+#else
+    return 0;
+#endif
+  }();
+  return mode;
+}
+struct FrontMirrorCheckStats { uint64_t commands=0, disagree_regs=0, disagree_state=0; };
+FrontMirrorCheckStats front_mirror_check_stats;
 // Host pointer to a guest range, or nullptr if it falls outside the address space.
 const uint8_t* GuestSource(uint8_t* base, uint32_t address, uint32_t length) {
   if(uint64_t(address)+length>(uint64_t{1}<<32)) return nullptr;
@@ -8841,6 +8863,14 @@ void Renderer::BeginCmd(Op op) {
       REXLOG_INFO("native: guest physical memory write watch {} (api={})",
           texture_watch_ ? "enabled" : "unavailable", packet_sink_ ? "vulkan" : "d3d12");
     }
+    // The render thread's PM4 mirror (both APIs): see Pm4FrontFetchOnlyMode.
+    capture_mirror_.skip_float_constants = Pm4FrontFetchOnlyMode()!=0;
+    if(Pm4FrontFetchOnlyMode()==2) {
+      capture_mirror_check_=std::make_unique<Pm4Mirror>();
+      capture_mirror_check_->bounded_alu_reads=capture_mirror_.bounded_alu_reads;
+    }
+    REXLOG_INFO("native PM4 front mirror: {}",Pm4FrontFetchOnlyMode()==0?"full":
+        Pm4FrontFetchOnlyMode()==1?"fetch constants only":"fetch constants only, verified against a full mirror");
     worker_mode_checked_ = true;
     worker_mode_ = bool(packet_sink_) || (REXCVAR_GET(sr_native_worker) && REXCVAR_GET(sr_native_pm4_mirror));
     if (worker_mode_) {
@@ -8887,6 +8917,30 @@ void Renderer::EndCmd(uint8_t* base) {
     }
     if (!cur_.pm4_capture_ok)
       REXLOG_WARN("native PM4 capture: {}", capture_error);
+    if (capture_mirror_check_) {
+      // Verification: the full mirror parses the same command with the same reads (this thread, before the game
+      // runs again), then everything the render thread may read must be equal.
+      auto& full=*capture_mirror_check_;
+      full.ScanCopyUsing(batch_->bytes.data()+cur_.ring_offset,cur_.ring_bytes,
+          [base](uint32_t address,uint32_t length) {return ReadCommittedGuest(base,address,length);});
+      const uint32_t* a=capture_mirror_.regs();
+      const uint32_t* b=full.regs();
+      constexpr uint32_t kFloatBegin=Pm4Mirror::kAluConstantBase, kFloatEnd=Pm4Mirror::kAluConstantBase+0x800;
+      bool same=std::memcmp(a,b,kFloatBegin*4)==0 &&
+          std::memcmp(a+kFloatEnd,b+kFloatEnd,(Pm4Mirror::kRegisterCount-kFloatEnd)*4)==0;
+      for(uint32_t r=kFloatEnd;same && r<Pm4Mirror::kAluConstantBase+0xA00;++r) same=capture_mirror_.written(r)==full.written(r);
+      for(uint32_t slot=0;same && slot<16;++slot)
+        same=capture_mirror_.fetch_version(slot)==full.fetch_version(slot) &&
+             capture_mirror_.fetch_complete(slot)==full.fetch_complete(slot);
+      ++front_mirror_check_stats.commands;
+      if(!same) ++front_mirror_check_stats.disagree_regs;
+      if(capture_mirror_.copy_draws!=full.copy_draws || capture_mirror_.last_copy_dest_info!=full.last_copy_dest_info ||
+         capture_mirror_.last_copy_dest_base!=full.last_copy_dest_base || capture_mirror_.packets!=full.packets ||
+         capture_mirror_.dwords!=full.dwords || capture_mirror_.indirect_buffers!=full.indirect_buffers ||
+         capture_mirror_.unreadable_alu_loads!=full.unreadable_alu_loads ||
+         capture_mirror_.unreadable_indirect_buffers!=full.unreadable_indirect_buffers)
+        ++front_mirror_check_stats.disagree_state;
+    }
   }
   if (REXCVAR_GET(sr_native_packet_check) && !cur_.packet_check && cur_.ring_bytes) {
     // Keep the same frontend parser current between sampled frames. Only a
@@ -10012,6 +10066,11 @@ void Renderer::OnSwap(uint8_t* base, uint32_t front_buffer_texture, uint64_t swa
     const auto& p=physical_read_stats;
     REXLOG_INFO("native physical reads: page table {} (refused {}), verified {} (disagree: readable {}, bytes {})",
                 p.table_reads,p.table_refused,p.verified,p.disagree_readable,p.disagree_bytes);
+  }
+  if(packet_sink_ && front_frame_%600==0 && Pm4FrontFetchOnlyMode()==2) {
+    const auto& m=front_mirror_check_stats;
+    REXLOG_INFO("native PM4 front mirror: verified {} commands (disagree: registers {}, state {})",
+                m.commands,m.disagree_regs,m.disagree_state);
   }
   if(packet_sink_ && front_frame_%600==0 && TextureHashInPlaceMode()!=0) {
     const auto& h=texture_hash_stats;
