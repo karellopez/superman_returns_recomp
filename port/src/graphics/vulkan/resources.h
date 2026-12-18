@@ -156,8 +156,11 @@ public:
   template<class T> void Hold(const std::shared_ptr<T>& resource) {submissions_.Hold(serial_,resource);}
   // Bytes staged for buffer/texture uploads in the current submission.
   VkDeviceSize SubmissionBytes() const {return submission_bytes_;}
-  void ForgetBuffer(guest::ResourceId id) {buffers_.erase(id);}
-  void ForgetTexture(guest::ResourceId id) {textures_.erase(id);}
+  void ForgetBuffer(guest::ResourceId id) {if(buffers_.erase(id)) ++generation_;}
+  void ForgetTexture(guest::ResourceId id) {if(textures_.erase(id)) ++generation_;}
+  // Counts every replacement and removal in the id -> buffer/texture maps (adding a new id does not count): while
+  // it stays the same, FindBuffer/FindTexture return the same resources for every id that was present.
+  uint64_t Generation() const {return generation_;}
 private:
   bool UploadBufferImpl(guest::ResourceId,std::span<const std::byte>,uint64_t version,bool dynamic,Error&);
   std::shared_ptr<BufferResource> NewBuffer(VkDeviceSize,VkBufferUsageFlags,VkMemoryPropertyFlags,Error&);
@@ -181,6 +184,11 @@ private:
   // Hashed: ~17k live buffer versions make an ordered map cost ~15 dependent cache misses per lookup. Nothing
   // iterates these in order, and node storage keeps the pointers FindBuffer/FindTexture return stable.
   std::unordered_map<guest::ResourceId,std::shared_ptr<BufferResource>> buffers_;
+  uint64_t generation_=0;
+  // map[id]=value, counting a replacement of an existing id.
+  template<class Map,class Value> void Assign(Map& map,guest::ResourceId id,Value&& value) {
+    if(!map.insert_or_assign(id,std::forward<Value>(value)).second) ++generation_;
+  }
   std::map<uint32_t,std::shared_ptr<DeviceBufferBlocks>> device_blocks_;  // by memory type
   struct HostPool {std::vector<std::shared_ptr<BufferResource>> buffers;size_t cursor=0;};
   std::map<VkDeviceSize,HostPool> host_pool_;

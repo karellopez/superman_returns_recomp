@@ -326,7 +326,7 @@ std::shared_ptr<BufferResource> ResourceStore::UploadTransient(guest::ResourceId
   auto alignment=TransientAlignment();
   auto buffer=Suballocate(transient_,size,alignment,e);
   if(!buffer || !Write(buffer,bytes,e)) return {};
-  if(id) {buffer->version=serial_;buffers_[id]=buffer;}
+  if(id) {buffer->version=serial_;Assign(buffers_,id,buffer);}
   e={};return buffer;
 }
 bool ResourceStore::UploadBuffer(guest::ResourceId id,std::span<const std::byte> bytes,uint64_t version,Error& e) {
@@ -363,12 +363,12 @@ bool ResourceStore::UploadBufferImpl(guest::ResourceId id,std::span<const std::b
   if(!gpu) return false;
   gpu->version=version;
   VkBufferCopy copy{upload->offset,0,bytes.size()};c_.f.vkCmdCopyBuffer(upload_?upload_:command_,upload->handle,gpu->handle,1,&copy);
-  if(upload_) {upload_barrier_=true;submissions_.Hold(serial_,gpu);buffers_[id]=std::move(gpu);e={};return true;}
+  if(upload_) {upload_barrier_=true;submissions_.Hold(serial_,gpu);Assign(buffers_,id,std::move(gpu));e={};return true;}
   VkBufferMemoryBarrier barrier{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
   barrier.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;barrier.dstAccessMask=VK_ACCESS_SHADER_READ_BIT|VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT|VK_ACCESS_INDEX_READ_BIT;
   barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;barrier.buffer=gpu->handle;barrier.size=VK_WHOLE_SIZE;
   c_.f.vkCmdPipelineBarrier(command_,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_VERTEX_SHADER_BIT|VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT|VK_PIPELINE_STAGE_VERTEX_INPUT_BIT,0,0,nullptr,1,&barrier,0,nullptr);
-  submissions_.Hold(serial_,upload);submissions_.Hold(serial_,gpu);buffers_[id]=std::move(gpu);e={};return true;
+  submissions_.Hold(serial_,upload);submissions_.Hold(serial_,gpu);Assign(buffers_,id,std::move(gpu));e={};return true;
 }
 bool ResourceStore::AliasUploadedTexture(guest::ResourceId id,const std::shared_ptr<TextureResource>& texture,Error& e) {
   if(!Ready(e)) return false;
@@ -376,7 +376,7 @@ bool ResourceStore::AliasUploadedTexture(guest::ResourceId id,const std::shared_
     return Fail(e,"Alias uploaded texture","Expected an immutable upload in this context");
   auto found=textures_.find(id);
   if(found!=textures_.end() && found->second->version>texture->version) return Fail(e,"Alias uploaded texture","Stale texture version");
-  submissions_.Hold(serial_,texture);textures_[id]=texture;e={};return true;
+  submissions_.Hold(serial_,texture);Assign(textures_,id,texture);e={};return true;
 }
 bool ResourceStore::UploadTexture(guest::ResourceId id,const guest::LinearTexture& texture,uint64_t version,Error& e) {
   if(!Ready(e)) return false;
@@ -456,7 +456,7 @@ bool ResourceStore::UploadTexture(guest::ResourceId id,const guest::LinearTextur
   ++texture_update_stats_.uploads;texture_update_stats_.upload_bytes+=bytes_uploaded;
   texture_update_stats_.mips_uploaded+=regions.size();texture_update_stats_.mips_skipped+=skipped;
   texture_update_stats_.resource_reuses+=reuse?1:0;
-  submissions_.Hold(serial_,upload);submissions_.Hold(serial_,gpu);textures_[id]=std::move(gpu);e={};return true;
+  submissions_.Hold(serial_,upload);submissions_.Hold(serial_,gpu);Assign(textures_,id,std::move(gpu));e={};return true;
 }
 std::shared_ptr<TextureResource> ResourceStore::ResolveTexture(guest::ResourceId id,VkFormat format,VkExtent3D extent,uint32_t mips,uint32_t layers,bool cube,ImageState& state,Error& e,VkImageUsageFlags additional_usage) {
   if(!Ready(e)) return {};
@@ -494,7 +494,7 @@ std::shared_ptr<TextureResource> ResourceStore::ResolveTexture(guest::ResourceId
   VkClearColorValue zero{};c_.f.vkCmdClearColorImage(command_,t->handle,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,&zero,1,&allocation_range);
   if(!state.Transition(command_,t->handle,allocation_range,ImageUsage::Sampled(),e)) return {};
   if(volume) c_.Log("stacked resolve: created volume "+std::to_string(extent.width)+"x"+std::to_string(extent.height)+"x"+std::to_string(extent.depth)+" format="+std::to_string(format));
-  submissions_.Hold(serial_,t);textures_[id]=t;e={};return t;
+  submissions_.Hold(serial_,t);Assign(textures_,id,t);e={};return t;
 }
 bool ResourceStore::BindTextureView(guest::ResourceId id,std::shared_ptr<TextureResource> owner,VkComponentMapping mapping,Error& e) {
   if(!Ready(e)) return false;
@@ -504,7 +504,7 @@ bool ResourceStore::BindTextureView(guest::ResourceId id,std::shared_ptr<Texture
   auto t=std::make_shared<TextureResource>();t->context=&c_;t->image_owner=owner;t->handle=owner->handle;t->state=owner->state;t->format=owner->format;t->extent=owner->extent;t->layers=owner->layers;t->mips=owner->mips;t->view_type=owner->view_type;
   VkImageViewCreateInfo view{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};view.image=t->handle;view.viewType=t->view_type;view.format=t->format;view.components=mapping;view.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,t->mips,0,t->view_type==VK_IMAGE_VIEW_TYPE_2D?1:t->layers};
   if(!Check(c_.f.vkCreateImageView(c_.device,&view,nullptr,&t->view),"Resolved fetch view",e)) return false;
-  submissions_.Hold(serial_,t);textures_[id]=t;e={};return true;
+  submissions_.Hold(serial_,t);Assign(textures_,id,t);e={};return true;
 }
 std::shared_ptr<BufferResource> ResourceStore::ResolveScratch(VkDeviceSize size,Error& e) {
   if(!Ready(e)) return {};
@@ -531,7 +531,7 @@ bool ResourceStore::UploadHostBuffer(guest::ResourceId id,std::span<const std::b
     }
   }
   if(!buffer || !Write(buffer,bytes,e)) return false;
-  buffer->version=version;submissions_.Hold(serial_,buffer);buffers_[id]=std::move(buffer);e={};return true;
+  buffer->version=version;submissions_.Hold(serial_,buffer);Assign(buffers_,id,std::move(buffer));e={};return true;
 }
 std::shared_ptr<BufferResource> ResourceStore::ReadbackBuffer(VkDeviceSize size,Error& e) {
   if(!Ready(e)) return {};

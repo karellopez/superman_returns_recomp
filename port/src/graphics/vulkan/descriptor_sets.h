@@ -67,10 +67,17 @@ private:
   std::vector<std::shared_ptr<DescriptorPage>> cache_pools_;
   size_t cache_entries_=0;uint64_t last_evict_=0;
 public:
-  struct CacheStats {uint64_t hits=0,misses=0,evicted=0,entries=0;};
+  struct CacheStats {uint64_t hits=0,misses=0,evicted=0,entries=0,repeats=0,repeat_checks=0,repeat_disagree=0;};
   CacheStats TakeCacheStats() {auto s=cache_stats_;s.entries=cache_entries_;cache_stats_={};return s;}
 private:
   CacheStats cache_stats_;
+  // SR_VULKAN_DESCRIPTOR_REPEAT: the previous draw's bindings, sampler state and cache entry (see Prepare).
+  struct LastShared {
+    DrawBindings bindings;std::array<uint64_t,32> samplers{};
+    uint64_t serial=0,generation=0;DescriptorCacheEntry* entry=nullptr;
+  };
+  LastShared last_;bool last_cacheable_=true;
+  static int DescriptorRepeatMode();
   SubmissionResources pending_;
   uint64_t completed_=0;
 };

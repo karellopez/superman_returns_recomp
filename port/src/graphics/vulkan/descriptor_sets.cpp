@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstring>
+#include <cstdlib>
 namespace superman_returns::graphics::vulkan {
 DescriptorPage::~DescriptorPage() {if(pool) context->f.vkDestroyDescriptorPool(context->device,pool,nullptr);}
 DescriptorCacheEntry::~DescriptorCacheEntry() {
@@ -154,6 +155,7 @@ DescriptorCacheEntry* DescriptorStore::Shared(const DrawBindings& bindings,
   c_.f.vkUpdateDescriptorSets(c_.device,uint32_t(writes.size()),writes.data(),0,nullptr);
   pending_.Hold(serial,entry);
   if(complete && cacheable) {cache_[hash].push_back(entry);++cache_entries_;}
+  else last_cacheable_=false;
   e={};return entry.get();  // the submission list keeps the entry alive until it retires
 }
 void DescriptorStore::Evict(uint64_t serial) {
@@ -179,7 +181,31 @@ bool DescriptorStore::Prepare(const DrawBindings& bindings,const std::array<std:
     e={"Draw descriptors",VK_ERROR_INITIALIZATION_FAILED,"Constant block is missing or has the wrong size"};return false;
   }
   if(constants.offset>UINT32_MAX) {e={"Draw descriptors",VK_ERROR_OUT_OF_DEVICE_MEMORY,"Constant block offset exceeds the dynamic offset range"};return false;}
-  const DescriptorCacheEntry* shared=Shared(bindings,fetch,store,serial,e);if(!shared) return false;
+  // SR_VULKAN_DESCRIPTOR_REPEAT (Linux default on; 0 = before; 2 = verification: the full lookup as well, counting
+  // disagreements). Shared() is a pure function of the bound resource ids (through the resource store's id maps),
+  // the slots' sampler and filter bits and its cache. When a draw binds the same ids with the same sampler bits as
+  // the previous draw of this submission, the resource maps have not changed since (generation) and that draw's entry
+  // was the cached one for its key, the lookup would find the same entry again (nothing else changes the cache
+  // between two draws, and the entry and its resources are held by this submission): use it without rebuilding the
+  // ~200-word key, its resource lookups, hash and compare.
+  std::array<uint64_t,32> samplers{};
+  const int repeat_mode=DescriptorRepeatMode();
+  if(repeat_mode) for(uint32_t slot=0;slot<32;++slot) if((fetch[slot][0]&3)==2)
+    samplers[slot]=(uint64_t(fetch[slot][0]&0x7fc00u)<<32)|(fetch[slot][3]&0xff80000u)|((fetch[slot][5]>>9)&3u)|4u;
+  const bool repeat=repeat_mode && last_.entry && last_.serial==serial && last_.generation==store.Generation() &&
+      std::memcmp(&last_.bindings,&bindings,sizeof(DrawBindings))==0 && last_.samplers==samplers;
+  const DescriptorCacheEntry* shared=nullptr;
+  if(repeat && repeat_mode==1) {shared=last_.entry;last_.entry->last_used=serial;++cache_stats_.repeats;}
+  else {
+    last_cacheable_=true;
+    DescriptorCacheEntry* found=Shared(bindings,fetch,store,serial,e);if(!found) {last_.entry=nullptr;return false;}
+    if(repeat) {++cache_stats_.repeat_checks;if(found!=last_.entry) ++cache_stats_.repeat_disagree;}
+    shared=found;
+    if(repeat_mode) {
+      if(last_cacheable_) {last_.bindings=bindings;last_.samplers=samplers;last_.serial=serial;last_.generation=store.Generation();last_.entry=found;}
+      else last_.entry=nullptr;
+    }
+  }
   // VS, PS and shared constants are contiguous in ConstantSnapshot: one block per draw, written in place.
   if(!store.FlushTransient(constants,e)) return false;
   out.sets[0]=ConstantSet(constants.chunk,e);if(!out.sets[0]) return false;
@@ -222,6 +248,21 @@ VkDescriptorSet DescriptorStore::ConstantSet(const std::shared_ptr<BufferResourc
 }
 void DescriptorStore::FreeConstantSet(VkDescriptorSet set) {
   if(set && constant_pool_) c_.f.vkFreeDescriptorSets(c_.device,constant_pool_->pool,1,&set);
+}
+int DescriptorStore::DescriptorRepeatMode() {
+  static const int mode=[] {
+    // Linux: on by default; elsewhere the earlier path unless asked for.
+#if defined(__linux__)
+    constexpr int kDefaultOn=1;
+#else
+    constexpr int kDefaultOn=0;
+#endif
+    const char* value=std::getenv("SR_VULKAN_DESCRIPTOR_REPEAT");
+    if(!value || !*value) return kDefaultOn;
+    const int parsed=std::atoi(value);
+    return parsed>=0 && parsed<=2?parsed:1;
+  }();
+  return mode;
 }
 void DescriptorStore::Retire(uint64_t serial) {
   completed_=std::max(completed_,serial);pending_.Retire(completed_);
