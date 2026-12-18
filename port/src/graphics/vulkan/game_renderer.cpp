@@ -61,6 +61,18 @@ bool GameRenderer::AliasCheckEnabled() {
   const char* value=std::getenv("SR_VULKAN_CHECK_ALIASES");
   return value && value[0] && value[0]!='0';
 }
+int GameRenderer::ConstantSnapshotReuseMode() {
+  // Linux: on by default; elsewhere the earlier path unless asked for.
+#if defined(__linux__)
+  constexpr int kDefaultOn=1;
+#else
+  constexpr int kDefaultOn=0;
+#endif
+  const char* value=std::getenv("SR_VULKAN_CONSTANT_SNAPSHOT_REUSE");
+  if(!value || !*value) return kDefaultOn;
+  const int parsed=std::atoi(value);
+  return parsed>=0 && parsed<=2?parsed:1;
+}
 bool GameRenderer::ConstantBankCacheEnabled() {
   const char* value=std::getenv("SR_VULKAN_CONSTANT_BANK_CACHE");
   return value && value[0] && value[0]!='0';
@@ -77,7 +89,7 @@ std::shared_ptr<TextureResource> GameRenderer::SelectFrontbuffer(const guest::Sw
   } catch(const std::exception& ex) {e={"Captured frontbuffer",VK_ERROR_INITIALIZATION_FAILED,ex.what()};return {};}
 }
 bool GameRenderer::BeginSubmission(VkCommandBuffer command,uint64_t serial,Error& e,VkCommandBuffer upload) {
-  constant_bank_cache_.Reset();ui_cut_.BeginFrame();
+  constant_bank_cache_.Reset();constant_snapshots_.Reset();ui_cut_.BeginFrame();
   if(texture_storage_.size()>2048) for(auto it=texture_storage_.begin();it!=texture_storage_.end();) {
     if(it->second.image.expired() || it->second.capture.expired()) it=texture_storage_.erase(it);else ++it;
   }
@@ -447,6 +459,19 @@ bool GameRenderer::Draw(const guest::DrawPacket& draw,VkCommandBuffer command,Er
       const auto vs_usage=guest::ConstantUsageForShaders(draw.vertex_shader.get(),draw.pixel_shader.get(),true,true,filter_constants);
       const auto ps_usage=guest::ConstantUsageForShaders(draw.vertex_shader.get(),draw.pixel_shader.get(),false,true,filter_constants);
       reused=constant_bank_cache_.Find(serial_,constants.chunk.get(),draw.constants,vs_usage,ps_usage);
+    } else if(constant_snapshot_mode_ && constants.offset<=UINT32_MAX) {
+      reused=constant_snapshots_.Find(serial_,constants.chunk.get(),draw.constants);
+      if(constant_snapshot_mode_==2) {
+        // Verification: the earlier copy (same chunk, same mapping) against the bank, before it is bound.
+        auto differs=[&](uint32_t offset,size_t bank,const uint32_t* value) {
+          ++profile_.constant_reuse_checks;
+          const std::byte* earlier=constants.data+(int64_t(offset)-int64_t(constants.offset))+bank*4096;
+          const bool differ=std::memcmp(earlier,value,4096)!=0;if(differ) ++profile_.constant_reuse_disagree;
+          return differ;
+        };
+        if(reused.vs && differs(reused.vs_offset,0,draw.constants.vs.data())) reused.vs=false;
+        if(reused.ps && differs(reused.ps_offset,1,draw.constants.ps.data())) reused.ps=false;
+      }
     }
     if(profiling_) {profile_.vs_constant_reuses+=reused.vs;profile_.ps_constant_reuses+=reused.ps;}
     DrawBindings bindings;if(!BuildBindings(draw,constants.data,bindings,e,(reused.vs?0u:1u)|(reused.ps?0u:2u),volume_slots,slot_scale.data())) return false;
@@ -459,6 +484,7 @@ bool GameRenderer::Draw(const guest::DrawPacket& draw,VkCommandBuffer command,Er
     // Prepare flushed this slice; the chunk is held until completion and slices
     // are never overwritten inside a submission. Offset bases remain unchanged.
     if(constant_bank_cache_enabled_) constant_bank_cache_.Commit(serial_,constants.chunk.get(),uint32_t(constants.offset),draw.constants,reused);
+    else if(constant_snapshot_mode_) constant_snapshots_.Commit(serial_,constants.chunk.get(),uint32_t(constants.offset),draw.constants,reused);
     lap(RecordProfile::kDescriptors);
   }
   auto pipeline=pipelines_.Acquire(draw,*pass,vs.artifact,ps.artifact,serial_,e);if(!pipeline) {e.message+="; VS="+std::to_string(draw.vertex_shader->hash)+", PS="+std::to_string(draw.pixel_shader?draw.pixel_shader->hash:0)+", RT0="+std::to_string(pass->formats[0])+", DS="+std::to_string(pass->depth_format);return false;}

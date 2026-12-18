@@ -29,7 +29,7 @@ inline bool SkipFailedShaderDraws() {
 struct RecordProfile {
   enum Phase {kUploads,kTargets,kTextures,kBindings,kDescriptors,kPipeline,kCommands,kResolves,kClears,kCount};
   std::array<uint64_t,kCount> ns{};uint64_t draws=0,texture_uploads=0,texture_bytes=0,buffer_uploads=0,buffer_bytes=0,texture_storage_reuses=0;
-  uint64_t vs_constant_reuses=0,ps_constant_reuses=0;
+  uint64_t vs_constant_reuses=0,ps_constant_reuses=0,constant_reuse_checks=0,constant_reuse_disagree=0;
 };
 class GameRenderer {
 public:
@@ -102,6 +102,11 @@ private:
   static bool ConstantBankCacheEnabled();
   bool constant_bank_cache_enabled_=ConstantBankCacheEnabled();
   ConstantBankCache constant_bank_cache_;
+  // SR_VULKAN_CONSTANT_SNAPSHOT_REUSE (Linux default on, unless SR_VULKAN_CONSTANT_BANK_CACHE=1 selects the compare above;
+  // 0 = before; 2 = verification: every reuse is compared with the bank, a difference is counted and copied).
+  static int ConstantSnapshotReuseMode();
+  int constant_snapshot_mode_=ConstantSnapshotReuseMode();
+  ConstantSnapshotReuse constant_snapshots_;
   Context& c_;ShaderLookup shaders_;TextureDecoder decoder_;ImageState state_;ResourceStore resources_;TargetStore targets_;DescriptorStore descriptors_;GamePipelineStore pipelines_;
   std::unique_ptr<GlobalDrawBindings> global_;
   std::unique_ptr<FxaaPass> fxaa_;

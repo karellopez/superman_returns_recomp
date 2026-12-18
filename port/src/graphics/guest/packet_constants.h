@@ -29,6 +29,12 @@ public:
   uint32_t* end() {return data()+size();}
   static constexpr size_t size() {return 1024;}
   void fill(uint32_t value) {Edit().fill(value);}
+  // The immutable snapshot this bank shares, or null while it holds a private copy: two banks that share the same
+  // snapshot object hold the same bytes.
+  const std::shared_ptr<const FloatConstantBank>& SharedSnapshot() const {
+    static const std::shared_ptr<const FloatConstantBank> none;
+    return private_?none:snapshot_;
+  }
   friend bool operator==(const PacketFloatBank& a,const PacketFloatBank& b) {return a.Read()==b.Read();}
   friend bool operator==(const PacketFloatBank& a,const FloatConstantBank& b) {return a.Read()==b;}
 private:
