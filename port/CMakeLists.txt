@@ -98,6 +98,7 @@ set(SUPERMANRETURNS_SOURCES
     src/render_scale.cpp
     src/aspect_mode.cpp
     src/hud_edges.cpp
+    src/motion_smoothing.cpp
     src/graphics/single_instance_motion_hooks.cpp
     src/lsfg_settings.cpp
 )

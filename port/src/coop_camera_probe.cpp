@@ -3,6 +3,7 @@
 #include "coop_camera_preview.h"
 #include "coop_split_render.h"
 #include "coop_status.h"
+#include "motion_smoothing.h"
 
 #include <array>
 #include <atomic>
@@ -126,9 +127,15 @@ REX_HOOK_RAW(sub_82176698) {
 
 REX_HOOK_RAW(sub_82777150) {
   using namespace superman_returns::coop;
-  if (!Enabled()) { __imp__sub_82777150(ctx, base); return; }
+  if (!Enabled()) {
+    const uint32_t consumer = ctx.r3.u32;
+    __imp__sub_82777150(ctx, base);
+    superman_returns::motion::NoteCamera(base, consumer);
+    return;
+  }
   const uint32_t owner = ctx.r3.u32, caller = uint32_t(ctx.lr);
   __imp__sub_82777150(ctx, base);
+  superman_returns::motion::NoteCamera(base, owner);
   const auto sequence = consumes.fetch_add(1) + 1;
   if (sequence <= 3 || sequence % 120 == 0)
     ObservePacket(base, owner, owner + 96, caller, sequence, "consume");

@@ -17,6 +17,7 @@
 #include "xdk_constant_upload.h"
 #include "native_guest_rewrites.h"
 #include "../coop_camera_probe.h"
+#include "../motion_smoothing.h"
 
 namespace {
 using Clock=std::chrono::steady_clock;
@@ -245,9 +246,15 @@ extern "C" REX_FUNC(sub_822F5290) {
     Scope scope(index);__imp__sub_##address(ctx,base); \
   }
 SR_PROFILE_RENDER(8230F8E0,7)
-SR_PROFILE_RENDER(823103C8,12)
 SR_PROFILE_RENDER(82300328,9)
 #undef SR_PROFILE_RENDER
+// The vehicle renderable's draw preparation also feeds the motion trace (diagnostics, off by default).
+REX_EXTERN(__imp__sub_823103C8);
+extern "C" REX_FUNC(sub_823103C8) {
+  superman_returns::motion::NoteVehicle(base,ctx.r3.u32);
+  if(!Enabled()) {__imp__sub_823103C8(ctx,base);return;}
+  Scope scope(12);__imp__sub_823103C8(ctx,base);
+}
 
 // The 19 statically identified Sleep/SleepEx call sites reach this routine.
 // Capture inputs before the original overwrites volatile registers. Never

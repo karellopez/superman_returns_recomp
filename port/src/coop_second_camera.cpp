@@ -1,6 +1,7 @@
 #include "coop_second_camera.h"
 #include "coop_lua.h"
 #include "coop_camera_input_policy.h"
+#include "motion_smoothing.h"
 
 #include <array>
 #include <cstring>
@@ -389,6 +390,12 @@ REX_HOOK_RAW(sub_8221E748) {
 // P2 preparation pass). Cloth position at +28176, grace counter at +28256.
 REX_HOOK_RAW(sub_82301510) {
   using namespace superman_returns::coop;
+  const uint32_t cloth_object = ctx.r3.u32;
+  const double render_time = ctx.f1.f64;
+  struct NoteAfter {
+    uint8_t* base; uint32_t object; double time;
+    ~NoteAfter() { superman_returns::motion::NoteCloth(base, object, time); }
+  } note_after{base, cloth_object, render_time};
   if (storage.load(std::memory_order_relaxed) && ctx.f1.f64 > 0) {
     const auto snapshot = SampleSecondCamera();
     if (snapshot.view) {
