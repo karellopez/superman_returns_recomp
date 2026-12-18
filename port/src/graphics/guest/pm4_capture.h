@@ -16,8 +16,12 @@ struct Pm4CaptureProbe {
 // Runs the existing PM4 interpreter on the frontend solely to capture its
 // memory dependencies. No register state from this temporary scan is consumed.
 // The caller sets command range_count after adding its remaining captures.
+// reader_spans_stable: every span the reader returns stays valid and unchanged
+// until the call returns (an owned copy per read); the bytes are then appended
+// from there instead of being staged in a second copy first.
 bool CapturePm4Dependencies(WorkBatch &, const WorkCmd &,
                             const GuestMemoryReader &, std::string &error,
                             native::Pm4Mirror *mirror = nullptr,
-                            Pm4CaptureProbe *probe = nullptr);
+                            Pm4CaptureProbe *probe = nullptr,
+                            bool reader_spans_stable = false);
 } // namespace superman_returns::graphics::guest

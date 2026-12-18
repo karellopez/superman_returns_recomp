@@ -646,6 +646,21 @@ bool TextureFastProofs() {
   }();
   return enabled;
 }
+// SR_NATIVE_PM4_DIRECT_DEPS (Linux default on; =0 = before): bytes that PM4
+// packets reference (constant loads, indirect buffers) are appended to the
+// batch straight from the checked read's own copy, which lives until the next
+// command, instead of being staged in a second copy first. Same bytes.
+bool Pm4DirectDependencies() {
+  static const bool enabled=[] {
+    const char* value=std::getenv("SR_NATIVE_PM4_DIRECT_DEPS");
+#if defined(__linux__)
+    return !value || !*value || *value!='0';
+#else
+    return value && *value && *value!='0';
+#endif
+  }();
+  return enabled;
+}
 // Host pointer to a guest range, or nullptr if it falls outside the address space.
 const uint8_t* GuestSource(uint8_t* base, uint32_t address, uint32_t length) {
   if(uint64_t(address)+length>(uint64_t{1}<<32)) return nullptr;
@@ -8801,7 +8816,8 @@ void Renderer::EndCmd(uint8_t* base) {
     cur_.pm4_capture_ok = graphics::guest::CapturePm4Dependencies(*batch_, cur_,
         [base](uint32_t address, uint32_t length) {
           return ReadCommittedGuest(base,address,length);
-        }, capture_error, &capture_mirror_, graphics::FrameTimeline::Detail() ? &pm4_probe : nullptr);
+        }, capture_error, &capture_mirror_, graphics::FrameTimeline::Detail() ? &pm4_probe : nullptr,
+        Pm4DirectDependencies());
     capture_timings.pm4_us+=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-started).count();
     pm4_scope.Stop();
     if (graphics::FrameTimeline::Detail()) {

@@ -16,6 +16,9 @@ inline uint64_t NowNs() {
 struct Dependency {
   uint32_t address = 0;
   std::vector<uint8_t> bytes;
+  // With a reader whose spans stay valid for the whole scan, the bytes are
+  // kept where the reader put them instead of being copied here first.
+  std::span<const uint8_t> view;
 };
 
 struct DependencyArena {
@@ -34,7 +37,8 @@ struct DependencyArena {
 } // namespace
 bool CapturePm4Dependencies(WorkBatch &batch, const WorkCmd &cmd,
                             const GuestMemoryReader &read, std::string &error,
-                            native::Pm4Mirror *mirror, Pm4CaptureProbe *probe) {
+                            native::Pm4Mirror *mirror, Pm4CaptureProbe *probe,
+                            bool reader_spans_stable) {
   error.clear();
   if (!cmd.ring_bytes)
     return true;
@@ -88,11 +92,17 @@ bool CapturePm4Dependencies(WorkBatch &batch, const WorkCmd &cmd,
             arena.slots.emplace_back();
           auto &slot = arena.slots[arena.used++];
           slot.address = address;
-          slot.bytes.assign(source.begin(), source.begin() + length);
+          if (reader_spans_stable) {
+            slot.bytes.clear();
+            slot.view = source.first(length);
+          } else {
+            slot.bytes.assign(source.begin(), source.begin() + length);
+            slot.view = slot.bytes;
+          }
           staged_bytes += length;
           if (probe)
             probe->copy_ns += NowNs() - copy_t0;
-          return slot.bytes;
+          return slot.view;
         });
     if (scanner.unreadable_alu_loads == alu_before &&
         scanner.unreadable_indirect_buffers == indirect_before) {
@@ -102,8 +112,8 @@ bool CapturePm4Dependencies(WorkBatch &batch, const WorkCmd &cmd,
       for (size_t i = 0; i < arena.used; ++i) {
         const auto &source = arena.slots[i];
         const auto offset = uint32_t(batch.bytes.size());
-        batch.bytes.insert(batch.bytes.end(), source.bytes.begin(), source.bytes.end());
-        batch.ranges.push_back({source.address, uint32_t(source.bytes.size()), offset});
+        batch.bytes.insert(batch.bytes.end(), source.view.begin(), source.view.end());
+        batch.ranges.push_back({source.address, uint32_t(source.view.size()), offset});
       }
       if(probe) probe->copy_ns+=NowNs()-copy_t0;
       return true;
