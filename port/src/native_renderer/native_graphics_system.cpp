@@ -519,6 +519,13 @@ void D3D12NativeGraphicsSystem::VsyncThreadMain() {
   };
   uint64_t interval = std::max(uint64_t(1), freq / cadence.hz);
   VblankPacer pacer(rex::chrono::Clock::QueryGuestTickCount(), interval);
+#if !defined(_WIN32)
+  // SR_VBLANK_PRECISE_SLEEP=0: the yield loop of the last 2 ms before each vblank, as before.
+  const bool vblank_precise_sleep = [] {
+    const char* value = std::getenv("SR_VBLANK_PRECISE_SLEEP");
+    return !(value && value[0] == '0');
+  }();
+#endif
   while (running_) {
     // Host pacing and the guest's synchronization cadence must change together
     // when the native settings panel changes the target during a session.
@@ -546,6 +553,19 @@ void D3D12NativeGraphicsSystem::VsyncThreadMain() {
     uint64_t remaining = pacer.Remaining(now);
     if (remaining) {
       uint64_t remaining_us = remaining * 1000000ull / freq;
+#if !defined(_WIN32)
+      // Linux: sleep until 0.2 ms before the vblank and spin only that last part. Before, the thread yielded in a
+      // loop for the last 2 ms of every vblank (about 9 % of a CPU core at a limit of 30). Linux wakes a sleeping
+      // thread within tens of microseconds, so the vblank still comes at the same moment.
+      if (vblank_precise_sleep) {
+        if (remaining_us > 200) {
+          std::this_thread::sleep_for(std::chrono::microseconds(std::min<uint64_t>(remaining_us - 200, 8000ull)));
+        } else {
+          _mm_pause();
+        }
+        continue;
+      }
+#endif
       if (remaining_us > 2000) {
         // Leave a short margin for Windows scheduler oversleep.
         rex::thread::Sleep(std::chrono::microseconds(
