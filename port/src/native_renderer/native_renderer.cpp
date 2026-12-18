@@ -646,6 +646,20 @@ bool TextureFastProofs() {
   }();
   return enabled;
 }
+// SR_NATIVE_SHADER_LOOKUP_ONCE (Linux default on; =0 = before): a draw's two
+// shader objects are registered (if new) and looked up under one lock of the
+// shader registry instead of three. Same steps, same order, same results.
+bool ShaderLookupOnce() {
+  static const bool enabled=[] {
+    const char* value=std::getenv("SR_NATIVE_SHADER_LOOKUP_ONCE");
+#if defined(__linux__)
+    return !value || !*value || *value!='0';
+#else
+    return value && *value && *value!='0';
+#endif
+  }();
+  return enabled;
+}
 // SR_NATIVE_PM4_DIRECT_DEPS (Linux default on; =0 = before): bytes that PM4
 // packets reference (constant loads, indirect buffers) are appended to the
 // batch straight from the checked read's own copy, which lives until the next
@@ -9045,9 +9059,13 @@ void Renderer::CaptureDevice(uint8_t* base, uint32_t dev) {
     uint32_t vs = Load32(base, dev + kDev.shader_a), ps = Load32(base, dev + kDev.shader_b);
     {
       DetailScope shader_scope(capture_timings.fd_shaders_ns);
-      TryRegisterInlineShaders(base, vs, ps);
-      cur_.vertex_shader = CaptureGuestShader(vs);
-      cur_.pixel_shader = CaptureGuestShader(ps);
+      if (ShaderLookupOnce()) {
+        CaptureGuestShaders(base, vs, ps, cur_.vertex_shader, cur_.pixel_shader);
+      } else {
+        TryRegisterInlineShaders(base, vs, ps);
+        cur_.vertex_shader = CaptureGuestShader(vs);
+        cur_.pixel_shader = CaptureGuestShader(ps);
+      }
       // Bind identity, known/absent status and usage must belong to the same
       // snapshot; never re-read the live shader slots at EndCmd.
       cur_.texture_mask = graphics::guest::TextureMaskForShaders(

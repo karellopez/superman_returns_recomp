@@ -44,5 +44,10 @@ static constexpr uint32_t kPSContainerOffset = 872;
 // Draw-time fallback for shader objects the creator hooks did not register.
 // Each unknown object is examined once (until a creator reuses its address).
 void TryRegisterInlineShaders(uint8_t* base, uint32_t vs_obj, uint32_t ps_obj);
+// TryRegisterInlineShaders followed by CaptureGuestShader of both objects, under
+// one lock of the registry instead of three (same steps in the same order).
+void CaptureGuestShaders(uint8_t* base, uint32_t vs_obj, uint32_t ps_obj,
+                         std::shared_ptr<const graphics::guest::ShaderCapture>& vertex,
+                         std::shared_ptr<const graphics::guest::ShaderCapture>& pixel);
 
 }  // namespace superman_returns::native

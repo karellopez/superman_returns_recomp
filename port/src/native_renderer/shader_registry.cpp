@@ -386,8 +386,28 @@ std::shared_ptr<const graphics::guest::ShaderCapture> CaptureGuestShader(uint32_
   return it == g_shaders.end() ? nullptr : it->second.capture;
 }
 
+namespace {
+void TryRegisterInlineShadersLocked(uint8_t* base, uint32_t vs_obj, uint32_t ps_obj);
+}  // namespace
+
 void TryRegisterInlineShaders(uint8_t* base, uint32_t vs_obj, uint32_t ps_obj) {
   std::lock_guard<std::mutex> lock(g_mutex);
+  TryRegisterInlineShadersLocked(base, vs_obj, ps_obj);
+}
+
+void CaptureGuestShaders(uint8_t* base, uint32_t vs_obj, uint32_t ps_obj,
+                         std::shared_ptr<const graphics::guest::ShaderCapture>& vertex,
+                         std::shared_ptr<const graphics::guest::ShaderCapture>& pixel) {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  TryRegisterInlineShadersLocked(base, vs_obj, ps_obj);
+  auto it = g_shaders.find(vs_obj);
+  vertex = it == g_shaders.end() ? nullptr : it->second.capture;
+  it = g_shaders.find(ps_obj);
+  pixel = it == g_shaders.end() ? nullptr : it->second.capture;
+}
+
+namespace {
+void TryRegisterInlineShadersLocked(uint8_t* base, uint32_t vs_obj, uint32_t ps_obj) {
   for (const auto& [obj, vertex] : {std::pair{vs_obj, true}, std::pair{ps_obj, false}}) {
     if (!GuestRange(obj, kPSContainerOffset + 16)) continue;
     if (g_shaders.count(obj) || g_unknown.count(obj)) continue;
@@ -417,6 +437,7 @@ void TryRegisterInlineShaders(uint8_t* base, uint32_t vs_obj, uint32_t ps_obj) {
     DumpUnmatched(base, obj + kPSContainerOffset, vertex ? "draw_vs872" : "draw_ps872");
   }
 }
+}  // namespace
 
 }  // namespace superman_returns::native
 
