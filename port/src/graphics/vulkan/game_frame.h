@@ -52,6 +52,11 @@ private:
   VkFence fence_=VK_NULL_HANDLE;uint64_t serial_=0;std::atomic<bool> failed_{false};
   std::thread recorder_;std::mutex job_mutex_;std::condition_variable job_cv_;OutputCallback output_;
   bool job_pending_=false,stop_=false;std::vector<guest::RenderPacket> job_packets_;std::optional<guest::SwapPacket> job_swap_;Error async_error_;
+  // SR_VULKAN_RELEASE_PACKETS_ON_PRODUCER (Linux default on; 0 = before): a recorded frame's packets are released by
+  // the thread that hands over the next frame, after the hand-over and outside the job lock, instead of by the
+  // recorder inside the lock.
+  static bool ReleasePacketsOnProducer();
+  const bool release_on_producer_=ReleasePacketsOnProducer();
   std::atomic<bool> cancelled_{false};
   std::chrono::steady_clock::time_point cache_checkpoint_{};
   // SR_VULKAN_PROFILE=1: per-stage averages logged every 120 frames.

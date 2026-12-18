@@ -113,8 +113,23 @@ void GameFrame::RecorderMain() {
     if(ok && output && output_) output_(output,*job_swap_);
     std::lock_guard lock(job_mutex_);
     if(!ok) {async_error_=e;failed_=true;}
-    job_packets_.clear();job_swap_.reset();job_pending_=false;job_cv_.notify_all();
+    // Destroying a frame's ~3,000 draw packets (their captured textures, constants, buffers and command batches) at
+    // the end of RecordFrame cost this thread time before the job was marked done, and the producer's next hand-over
+    // waited for it. With the switch the recorded packets stay in job_packets_ (nothing reads them any more) and the
+    // next Enqueue swaps them out and releases them on its own thread (the one that made them) after the hand-over.
+    if(!release_on_producer_) job_packets_.clear();
+    job_swap_.reset();job_pending_=false;job_cv_.notify_all();
   }
+}
+bool GameFrame::ReleasePacketsOnProducer() {
+#if defined(__linux__)
+  constexpr bool kDefaultOn=true;
+#else
+  constexpr bool kDefaultOn=false;
+#endif
+  const char* value=std::getenv("SR_VULKAN_RELEASE_PACKETS_ON_PRODUCER");
+  if(!value || !*value) return kDefaultOn;
+  return value[0]!='0';
 }
 bool GameFrame::WaitShaders(const std::vector<guest::RenderPacket>& packets,Error& e) {
   std::vector<std::shared_ptr<const guest::ShaderCapture>> captures;
@@ -146,6 +161,11 @@ bool GameFrame::Enqueue(guest::RenderPacket&& packet,std::shared_ptr<TextureReso
     job_cv_.wait(lock,[&]{return !job_pending_ || cancelled_ || stop_;});
     if(failed_) {e=async_error_.message.empty()?Error{"Game frame",VK_ERROR_INITIALIZATION_FAILED,"Renderer stopped"}:async_error_;return false;}
     if(cancelled_ || stop_) {e={"Game frame",VK_ERROR_INITIALIZATION_FAILED,"Rendering cancelled"};return false;}
+    if(release_on_producer_) {
+      // packets_ receives the previous recorded frame (or nothing) and is released after the hand-over.
+      job_packets_.swap(packets_);job_swap_=std::move(std::get<guest::SwapPacket>(packet));job_pending_=true;
+      lock.unlock();job_cv_.notify_all();packets_.clear();return true;
+    }
     job_packets_.swap(packets_);packets_.clear();job_swap_=std::move(std::get<guest::SwapPacket>(packet));job_pending_=true;
     lock.unlock();job_cv_.notify_all();return true;
   }
@@ -299,6 +319,8 @@ bool GameFrame::RecordFrame(std::vector<guest::RenderPacket>& packets_,const gue
   if(serial_==1 || serial_%120==0 || ms(started,finished)>100) {
     auto stats=renderer_.Stats();c_.Log("Submitted native Vulkan frame="+std::to_string(serial_)+", draws="+std::to_string(stats.draws)+", pending="+std::to_string(stats.pending)+", failed="+std::to_string(stats.failed)+(stats.skipped_failed_shader?", skipped_failed_shader="+std::to_string(stats.skipped_failed_shader):std::string())+", shaders_ms="+std::to_string(ms(started,shaders_ready))+", fence_ms="+std::to_string(ms(shaders_ready,fence_ready))+", queue_ms="+std::to_string(ms(submit_started,queue_ready))+", record_submit_ms="+std::to_string(ms(record_started,submit_started)+ms(queue_ready,finished))+", packets="+std::to_string(packets_.size())+", live_buffers="+std::to_string(LiveMemory().buffers.load())+", live_mb="+std::to_string((LiveMemory().buffer_bytes.load()+LiveMemory().image_bytes.load())>>20));
   }
-  packets_.clear();return true;
+  // The recorder's own job keeps its packets for the producer to release (ReleasePacketsOnProducer).
+  if(!release_on_producer_ || &packets_!=&job_packets_) packets_.clear();
+  return true;
 }
 }
