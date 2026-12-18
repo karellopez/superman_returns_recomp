@@ -542,10 +542,43 @@ private:
     }
 #endif
     timing_.Wait(fps);
+#if !defined(_WIN32)
+    // A picture that comes a little after its slot: wait for it up to one refresh instead of showing the last
+    // picture again for a whole slot. With FIFO it then reaches the screen one refresh late (the last picture stays
+    // 4 refreshes instead of 6 at the 30 limit, and no picture is skipped when the next one comes on time); the slots
+    // themselves stay where they were. Nothing is drawn differently: only when the waiting picture is handed to the
+    // screen. SR_PRESENT_LATE_GRACE_US: how long (default one refresh of the screen less 1 ms, at most half a slot;
+    // 0 = no wait, as before).
+    if(fps && host_->config.vsync) {
+      static const int64_t configured=[] {
+        const char* v=std::getenv("SR_PRESENT_LATE_GRACE_US");
+        return v && *v?int64_t(std::strtoll(v,nullptr,10)):int64_t(-1);
+      }();
+      int64_t grace_us=configured;
+      if(grace_us<0) grace_us=int64_t(1000000/std::max<uint32_t>(logged_hz_?logged_hz_:90,24))-1000;
+      grace_us=std::min<int64_t>(grace_us,int64_t(500000/fps));
+      if(grace_us>0) WaitForLatePicture(std::chrono::microseconds(grace_us));
+    }
+#endif
   }
 #if !defined(_WIN32)
   std::chrono::steady_clock::time_point next_refresh_query_{};
   uint32_t logged_hz_=0,logged_fps_=0;bool logged_vsync_=false;
+  // Returns as soon as a picture newer than the last presented one is in the mailbox (or an original is pending),
+  // at the latest after `grace`.
+  void WaitForLatePicture(std::chrono::microseconds grace) {
+    const auto until=std::chrono::steady_clock::now()+grace;
+    for(;;) {
+      if(pending_original_.image) return;
+      {
+        uint32_t index;auto consumer=ConsumeGuestOutput(index,nullptr,nullptr);
+        if(index!=UINT32_MAX && mailbox_[index].source_serial!=last_presented_source_) return;
+      }
+      const auto now=std::chrono::steady_clock::now();
+      if(now>=until) return;
+      std::this_thread::sleep_for(std::min<std::chrono::steady_clock::duration>(until-now,std::chrono::microseconds(250)));
+    }
+  }
 #endif
   // Returns when a picture newer than the last presented one is in the mailbox, an
   // original is pending (frame generation), or `period` has passed since the last present.
