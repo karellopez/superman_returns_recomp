@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include "../frame_timeline.h"
 namespace superman_returns::graphics::vulkan {
 namespace {
@@ -133,6 +134,23 @@ bool GameFrame::ReleasePacketsOnProducer() {
 }
 bool GameFrame::WaitShaders(const std::vector<guest::RenderPacket>& packets,Error& e) {
   std::vector<std::shared_ptr<const guest::ShaderCapture>> captures;
+  // SR_VULKAN_WAIT_SHADERS_SET (Linux default on; 0 = before): the distinct shaders of the frame in the same order,
+  // found with a set instead of a linear search of the list for each of the ~5,000 shader references, and without
+  // copying the two pointers of every draw.
+  static const bool use_set=[] {
+#if defined(__linux__)
+    const char* value=std::getenv("SR_VULKAN_WAIT_SHADERS_SET");return !(value && value[0]=='0');
+#else
+    const char* value=std::getenv("SR_VULKAN_WAIT_SHADERS_SET");return value && value[0] && value[0]!='0';
+#endif
+  }();
+  if(use_set) {
+    std::unordered_set<const guest::ShaderCapture*> seen;seen.reserve(512);
+    for(auto& packet:packets) if(auto* draw=guest::GetDraw(packet);draw && draw->count) {
+      if(!draw->vertex_shader) {e={"Game shader",VK_ERROR_INITIALIZATION_FAILED,"Draw has no captured vertex shader"};return false;}
+      for(const auto* shader:{&draw->vertex_shader,&draw->pixel_shader}) if(*shader && seen.insert(shader->get()).second) captures.push_back(*shader);
+    }
+  } else
   for(auto& packet:packets) if(auto* draw=guest::GetDraw(packet);draw && draw->count) {
     if(!draw->vertex_shader) {e={"Game shader",VK_ERROR_INITIALIZATION_FAILED,"Draw has no captured vertex shader"};return false;}
     for(auto& shader:{draw->vertex_shader,draw->pixel_shader}) if(shader && std::find(captures.begin(),captures.end(),shader)==captures.end()) captures.push_back(shader);
