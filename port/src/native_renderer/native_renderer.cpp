@@ -8908,7 +8908,7 @@ void Renderer::CaptureTextures(uint8_t* base) {
           : Load32(base,cur_.device+kDev.fetch_constants+slot*24+i*4);
     }
     const auto storage_fetch=graphics::guest::TextureStorageFetch(fetch,graphics::guest::TextureStorageReuseEnabled(graphics::guest::TextureStorageBackend::kVulkan));
-    auto& entry=TextureSlotLookupCaching()?CapturedTexture(slot,storage_fetch):captured_textures_[storage_fetch];
+    auto& entry=TextureSlotLookupCaching()?CapturedTexture(slot,storage_fetch):CapturedTextureEntryFor(storage_fetch);
     if(!entry.snapshot && entry.failed_frame!=~0ull && front_frame_<entry.failed_frame+16) {cur_.texture_errors.emplace_back(slot,entry.failure);continue;}
     bool dirty=!entry.snapshot;
     bool notified=false;
@@ -9024,12 +9024,9 @@ void Renderer::CaptureTextures(uint8_t* base) {
     cur_.textures[slot]=entry.snapshot;
   }
   // Commands retain ownership even when the frontend cache is pruned.
-  if(captured_textures_.size()>2048) {
+  if(CapturedTextureCount()>2048) {
     InvalidateTextureSlotLookups();
-    for(auto it=captured_textures_.begin();it!=captured_textures_.end();) {
-      if(it->second.checked_frame+120<front_frame_) it=captured_textures_.erase(it);
-      else ++it;
-    }
+    PruneCapturedTextures(front_frame_,120);
   }
 }
 
@@ -9862,7 +9859,7 @@ void Renderer::OnSwap(uint8_t* base, uint32_t front_buffer_texture, uint64_t swa
   }
   EndCmd(base);
   if(packet_sink_ && (capture_timings.pm4_us+capture_timings.textures_us>100000 || front_frame_%120==0))
-    REXLOG_INFO("native Vulkan capture frame={} pm4_ms={} textures_ms={} reads={} bytes={} virtual_queries={} watch_ms={} read_ms={} hash_ms={} copy_ms={} new={} watch_dirty={} revalidated={} changed={} entries={} watch_scan_hits={} watch_scan_misses={} skipped_slot_preparations={}",front_frame_,capture_timings.pm4_us/1000,capture_timings.textures_us/1000,capture_timings.reads,capture_timings.bytes,capture_timings.queries,capture_timings.watch_us/1000,capture_timings.read_us/1000,capture_timings.hash_us/1000,capture_timings.copy_us/1000,capture_timings.new_entries,capture_timings.watch_dirty,capture_timings.revalidated,capture_timings.changed,captured_textures_.size(),capture_timings.watch_scan_hits,capture_timings.watch_scan_misses,capture_timings.texture_slots_skipped);
+    REXLOG_INFO("native Vulkan capture frame={} pm4_ms={} textures_ms={} reads={} bytes={} virtual_queries={} watch_ms={} read_ms={} hash_ms={} copy_ms={} new={} watch_dirty={} revalidated={} changed={} entries={} watch_scan_hits={} watch_scan_misses={} skipped_slot_preparations={}",front_frame_,capture_timings.pm4_us/1000,capture_timings.textures_us/1000,capture_timings.reads,capture_timings.bytes,capture_timings.queries,capture_timings.watch_us/1000,capture_timings.read_us/1000,capture_timings.hash_us/1000,capture_timings.copy_us/1000,capture_timings.new_entries,capture_timings.watch_dirty,capture_timings.revalidated,capture_timings.changed,CapturedTextureCount(),capture_timings.watch_scan_hits,capture_timings.watch_scan_misses,capture_timings.texture_slots_skipped);
   if (timeline.enabled()) {
     timeline.RecordSpan(graphics::TimelineStage::kGame, swap_number,
                         timeline_game_exit_ns_ ? timeline_game_exit_ns_ : swap_entry_ns, swap_entry_ns, 0);

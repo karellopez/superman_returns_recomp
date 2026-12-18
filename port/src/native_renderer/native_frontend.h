@@ -1,7 +1,9 @@
 #pragma once
 
 #include <cstdint>
+#include <cstdlib>
 #include <map>
+#include <unordered_map>
 #include <vector>
 #include <array>
 #include <string>
@@ -28,6 +30,31 @@ struct RingConstants {
   uint32_t start, count, ring_ptr;
 };
 
+// Hash of a texture's six fetch constant words (for the hash map of captured
+// textures, CapturedTextureMapHashed).
+struct FetchWordsHash {
+  size_t operator()(const std::array<uint32_t,6>& f) const noexcept {
+    uint64_t h=0x9E3779B97F4A7C15ull;
+    for(uint32_t w:f) h=(h^w)*0xFF51AFD7ED558CCDull;
+    return size_t(h^(h>>32));
+  }
+};
+
+// SR_NATIVE_TEXTURE_HASH_MAP (Linux default on, =0 = the ordered map): where the
+// captured texture entries are kept. Both hold the same entries; only the
+// lookup cost differs.
+inline bool CapturedTextureMapHashed() {
+  static const bool enabled=[] {
+    const char* value=std::getenv("SR_NATIVE_TEXTURE_HASH_MAP");
+#if defined(__linux__)
+    return !value || !*value || *value!='0';
+#else
+    return value && *value && *value!='0';
+#endif
+  }();
+  return enabled;
+}
+
 struct NativeFrontend {
   NativeFrontend()=default;
   NativeFrontend(const NativeFrontend&)=delete;
@@ -39,6 +66,25 @@ struct NativeFrontend {
   uint64_t capture_serial_ = 0;
   bool capture_tiling_active_ = false;
   std::map<std::array<uint32_t,6>, CapturedTextureEntry> captured_textures_;
+  std::unordered_map<std::array<uint32_t,6>, CapturedTextureEntry, FetchWordsHash> captured_textures_hashed_;
+  // The entry of these fetch words (made empty on first use). References stay
+  // valid until the entry is pruned (both containers keep node addresses).
+  CapturedTextureEntry& CapturedTextureEntryFor(const std::array<uint32_t,6>& fetch) {
+    return CapturedTextureMapHashed() ? captured_textures_hashed_[fetch] : captured_textures_[fetch];
+  }
+  size_t CapturedTextureCount() const {
+    return CapturedTextureMapHashed() ? captured_textures_hashed_.size() : captured_textures_.size();
+  }
+  // Drops the entries not checked within the last `frames` frames.
+  void PruneCapturedTextures(uint64_t front_frame, uint64_t frames) {
+    const auto prune=[&](auto& entries) {
+      for(auto it=entries.begin();it!=entries.end();) {
+        if(it->second.checked_frame+frames<front_frame) it=entries.erase(it);
+        else ++it;
+      }
+    };
+    if(CapturedTextureMapHashed()) prune(captured_textures_hashed_); else prune(captured_textures_);
+  }
   struct TextureSlotLookup {
     std::array<uint32_t,6> fetch{};
     CapturedTextureEntry* entry=nullptr;
@@ -47,7 +93,7 @@ struct NativeFrontend {
   CapturedTextureEntry& CapturedTexture(uint32_t slot,const std::array<uint32_t,6>& fetch) {
     auto& lookup=texture_slot_lookups_[slot];
     if(!lookup.entry || lookup.fetch!=fetch) {
-      lookup.entry=&captured_textures_[fetch];lookup.fetch=fetch;
+      lookup.entry=&CapturedTextureEntryFor(fetch);lookup.fetch=fetch;
     }
     // Cache only the map lookup: callers still validate writes/content on every
     // use. std::map keeps node addresses stable while new entries are inserted.

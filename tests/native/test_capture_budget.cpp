@@ -175,14 +175,14 @@ int main() {
   superman_returns::native::NativeFrontend frontend;
   std::vector<std::array<uint32_t,6>> fetches(1500);
   for(uint32_t i=0;i<fetches.size();++i) {
-    fetches[i]={2,i*4096,3,4,5,6};frontend.captured_textures_[fetches[i]].watch_seq=i;
+    fetches[i]={2,i*4096,3,4,5,6};frontend.CapturedTextureEntryFor(fetches[i]).watch_seq=i;
   }
   auto lookup_bench=[&](bool cached) {
     uint64_t checksum=0;
     const auto start=std::chrono::steady_clock::now();
     for(uint32_t draw=0;draw<30000;++draw) for(uint32_t slot=0;slot<32;++slot) {
       const auto& fetch=fetches[(draw/32+slot)%fetches.size()];
-      checksum+=(cached?frontend.CapturedTexture(slot,fetch):frontend.captured_textures_[fetch]).watch_seq;
+      checksum+=(cached?frontend.CapturedTexture(slot,fetch):frontend.CapturedTextureEntryFor(fetch)).watch_seq;
     }
     const double us=std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-start).count()/30000;
     std::printf("Texture lookup %s: %.3f us/draw, checksum=%llu\n",cached?"slot":"map",us,static_cast<unsigned long long>(checksum));
